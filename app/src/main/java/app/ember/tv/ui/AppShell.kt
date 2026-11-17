@@ -63,10 +63,15 @@ fun AppShell(
     content: @Composable () -> Unit,
 ) {
     Box(
-        Modifier.fillMaxSize().background(Ember.surfaceLowest)
+        // One opaque gradient, not a fill plus a see-through gradient: the
+        // boxes' GPUs (Mali-G31) pay for every full-screen layer every frame.
+        Modifier.fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    listOf(Ember.primaryContainer.copy(alpha = 0.10f), Color.Transparent),
+                    listOf(
+                        androidx.compose.ui.graphics.lerp(Ember.surfaceLowest, Ember.primaryContainer, 0.10f),
+                        Ember.surfaceLowest,
+                    ),
                     center = androidx.compose.ui.geometry.Offset(300f, 200f),
                     radius = 900f,
                 )
@@ -87,8 +92,8 @@ fun AppShell(
 private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, navFocus: FocusRequester) {
     Column(
         Modifier.fillMaxHeight().width(196.dp)
-            .shadow(24.dp)
-            .background(Ember.surfaceLowest.copy(alpha = 0.95f))
+            // Opaque and no shadow: cheaper to draw on every frame.
+            .background(Ember.surfaceLowest)
             .padding(start = 28.dp, end = 14.dp, top = 28.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
