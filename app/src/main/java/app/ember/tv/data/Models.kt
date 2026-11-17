@@ -69,7 +69,12 @@ data class SearchResponse(
 )
 
 @Serializable
-data class Facet(val value: String, val count: Int)
+data class Facet(
+    val value: String,
+    val count: Int,
+    /** Networks only: the group it's listed under ("Streaming", "Korea"...). */
+    val group: String? = null,
+)
 
 @Serializable
 data class Facets(

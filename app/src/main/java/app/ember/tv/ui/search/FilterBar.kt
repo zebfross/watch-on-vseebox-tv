@@ -216,9 +216,13 @@ private fun MultiPick(
 ) {
     val first = remember { FocusRequester() }
     val counts = facets.associate { it.value to it.count }
-    val rest = facets.filter { it.value !in selected }.map { it.value to it.count }
+    val restFacets = facets.filter { it.value !in selected }
+    // Networks come grouped, in order (server): keep it, with headings.
+    val grouped = restFacets.any { it.group != null }
+    val rest = restFacets.map { it.value to it.count }
     val options = selected.map { it to (counts[it] ?: 0) } +
-        if (alphabetical) rest.sortedBy { name(it.first).lowercase() } else rest
+        if (alphabetical && !grouped) rest.sortedBy { name(it.first).lowercase() } else rest
+    val groupOf = restFacets.associate { it.value to it.group }
     EmberDialog(title, onDismiss) {
         extra()
         if (options.isEmpty()) {
@@ -227,8 +231,20 @@ private fun MultiPick(
         LazyColumn(Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(options.size, key = { options[it].first }) { i ->
                 val (value, count) = options[i]
-                CheckRow(name(value), count, selected = value in selected, onClick = { onToggle(value) },
-                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
+                val group = groupOf[value]
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // A heading where the group changes.
+                    if (grouped && group != null && value !in selected &&
+                        (i == 0 || groupOf[options[i - 1].first] != group || options[i - 1].first in selected)
+                    ) {
+                        Text(
+                            group.uppercase(), style = EmberType.labelSm, color = Ember.primary,
+                            modifier = Modifier.padding(start = 6.dp, top = if (i == 0) 0.dp else 10.dp),
+                        )
+                    }
+                    CheckRow(name(value), count, selected = value in selected, onClick = { onToggle(value) },
+                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
