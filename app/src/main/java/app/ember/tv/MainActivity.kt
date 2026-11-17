@@ -56,19 +56,19 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SignedIn(app: EmberApp) {
-    var screen by rememberSaveable { mutableStateOf(Screen.Watchlists) }
+    var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     val navFocus = remember { FocusRequester() }
     val contentFocus = remember(screen) { FocusRequester() }
     val watchlists: WatchlistsViewModel = viewModel { WatchlistsViewModel(app.api) }
     val search: SearchViewModel = viewModel { SearchViewModel(app.api) }
 
-    // BACK from another screen returns to the lists; from the lists it leaves the app.
-    BackHandler(enabled = screen != Screen.Watchlists) { screen = Screen.Watchlists }
+    // BACK from another screen returns Home; from Home it leaves the app.
+    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
 
     val hints = when (screen) {
-        Screen.Watchlists -> listOf("◀▶▲▼" to "Navigate", "OK" to "Watch / select", "HOLD OK" to "Remove title", "BACK" to "Exit")
-        Screen.Search -> listOf("◀▶▲▼" to "Navigate", "OK" to "Watch or save to a list", "BACK" to "Your lists")
-        Screen.Settings -> listOf("OK" to "Select", "BACK" to "Your lists")
+        Screen.Home -> listOf("◀▶▲▼" to "Navigate", "OK" to "Watch or save to a list", "BACK" to "Exit")
+        Screen.Watchlists -> listOf("◀▶▲▼" to "Navigate", "OK" to "Watch / select", "HOLD OK" to "Remove title", "BACK" to "Home")
+        Screen.Settings -> listOf("OK" to "Select", "BACK" to "Home")
     }
 
     AppShell(
@@ -77,9 +77,9 @@ private fun SignedIn(app: EmberApp) {
         onNavigate = { next ->
             if (next == screen) runCatching { contentFocus.requestFocus() }
             else {
-                // Coming back to the lists: pick up anything added in Search.
+                // Coming back to the lists: pick up anything added from Home.
                 if (next == Screen.Watchlists) watchlists.refresh()
-                if (next == Screen.Search) search.loadLists()
+                if (next == Screen.Home) search.loadLists()
                 screen = next
             }
         },
@@ -87,17 +87,17 @@ private fun SignedIn(app: EmberApp) {
         hints = hints,
     ) {
         when (screen) {
-            Screen.Watchlists -> WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Search }, contentFocus = contentFocus)
-            Screen.Search -> SearchScreen(search, contentFocus)
+            Screen.Watchlists -> WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus)
+            Screen.Home -> SearchScreen(search, contentFocus)
             Screen.Settings -> SettingsScreen(app.session, contentFocus)
         }
     }
 
     // Put focus in the screen's content whenever the screen changes. The
-    // lists screen's target (the active list tab) appears once data loads,
-    // so retry briefly.
+    // targets (the active list tab, Home's first title) appear once data
+    // loads, so retry for a few seconds.
     LaunchedEffect(screen) {
-        repeat(20) {
+        repeat(50) {
             if (runCatching { contentFocus.requestFocus() }.isSuccess) return@LaunchedEffect
             kotlinx.coroutines.delay(100)
         }

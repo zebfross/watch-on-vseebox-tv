@@ -44,7 +44,7 @@ import app.ember.tv.ui.theme.Ember
 import app.ember.tv.ui.theme.EmberType
 
 enum class Screen(val label: String, val icon: ImageVector) {
-    Search("Search", Icons.SEARCH),
+    Home("Home", Icons.HOME),
     Watchlists("Watchlists", Icons.WATCHLISTS),
     Settings("Settings", Icons.SETTINGS),
 }

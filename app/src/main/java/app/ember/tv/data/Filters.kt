@@ -24,7 +24,7 @@ data class Filters(
     val rtMin: Int? = null,
     val votesMin: Int? = null,
     val fourK: Boolean = false,
-    /** A Sorts key, or null for the default (best match with text, trending without). */
+    /** A Sorts key, or null for the default (best match with text, most popular without: the site's homepage). */
     val sort: String? = null,
 ) {
     /** How many filters are set (not counting the sort). */
@@ -48,7 +48,7 @@ data class Filters(
         rtMin?.let { add("rt_min" to it.toString()) }
         votesMin?.let { add("votes_min" to it.toString()) }
         if (fourK) add("quality" to "4k")
-        add("sort" to (sort ?: if (query.isBlank()) "trending" else "relevance"))
+        add("sort" to (sort ?: if (query.isBlank()) "popular" else "relevance"))
         if (page > 1) add("page" to page.toString())
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.Logout
@@ -54,6 +55,7 @@ object Icons {
     val PERSON = M.Outlined.Person
     val REMOVE = M.Outlined.PlaylistRemove
     val SEARCH = M.Outlined.Search
+    val HOME = M.Outlined.Home
     val SETTINGS = M.Outlined.Settings
     val RATING = M.Outlined.Stars
     val TIMER = M.Outlined.Timer

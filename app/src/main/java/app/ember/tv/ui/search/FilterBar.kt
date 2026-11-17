@@ -51,7 +51,7 @@ enum class FilterPicker { Type, Sort, Genres, Language, Service, Year, Ratings }
 fun FilterBar(filters: Filters, hasQuery: Boolean, firstChip: FocusRequester, onOpen: (FilterPicker) -> Unit, onChange: (Filters) -> Unit) {
     val chips = buildList {
         add(Triple(FilterPicker.Type, "Type", when (filters.type) { "movie" -> "Movies"; "show" -> "TV series"; else -> null }))
-        add(Triple(FilterPicker.Sort, "Sort", Sorts.label(filters.sort ?: if (hasQuery) "relevance" else "trending")))
+        add(Triple(FilterPicker.Sort, "Sort", Sorts.label(filters.sort ?: if (hasQuery) "relevance" else "popular")))
         add(Triple(FilterPicker.Genres, "Genres", summary(filters.genres) { it }))
         add(Triple(FilterPicker.Language, "Language", summary(filters.langs, ::languageName)))
         add(Triple(FilterPicker.Service, "Service", summary(filters.services, Services::name)))
@@ -118,7 +118,7 @@ fun FilterPickerDialog(
         FilterPicker.Sort -> Choices(
             "Sort by",
             Sorts.all.filter { hasQuery || it.first != "relevance" }.map { (k, v) -> k as String? to v },
-            filters.sort ?: if (hasQuery) "relevance" else "trending",
+            filters.sort ?: if (hasQuery) "relevance" else "popular",
             { onChange(filters.copy(sort = it)); onDismiss() }, onDismiss,
         )
         FilterPicker.Genres -> MultiPick(

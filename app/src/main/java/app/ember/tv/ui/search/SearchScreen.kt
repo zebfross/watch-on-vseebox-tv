@@ -79,7 +79,7 @@ class SearchViewModel(private val api: Api) : ViewModel() {
     private var job: Job? = null
 
     init {
-        // An empty search shows what's trending, so the screen is never blank.
+        // Home opens on the site's homepage list: most popular, no filters.
         run("", immediate = true)
         loadLists()
     }
@@ -159,13 +159,13 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
     }
 
     Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Search", style = EmberType.headlineXl, color = Ember.onSurface)
+        Text("Home", style = EmberType.headlineXl, color = Ember.onSurface)
         EmberTextField(
             value = state.query,
             onValueChange = vm::setQuery,
             placeholder = "Titles or cast, e.g. dune, denzel",
             imeAction = ImeAction.Search,
-            modifier = Modifier.fillMaxWidth().focusRequester(contentFocus)
+            modifier = Modifier.fillMaxWidth()
                 // DOWN goes to the first result, not whichever is below the middle of the box.
                 .focusProperties { down = firstChip },
         )
@@ -173,7 +173,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
         SectionLabel(
             when {
                 state.loading && state.results.isEmpty() -> "Searching…"
-                state.query.isBlank() && state.filters.count == 0 && state.filters.sort == null -> "Trending now"
+                state.query.isBlank() && state.filters.count == 0 && state.filters.sort == null -> "Most popular"
                 state.total == 1 -> "1 title"
                 else -> "%,d titles".format(state.total)
             },
@@ -187,7 +187,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
-                TitleCard(card, onClick = { picked = card }, modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
+                TitleCard(card, onClick = { picked = card }, modifier = if (i == 0) Modifier.focusRequester(firstResult).focusRequester(contentFocus) else Modifier)
                 // Near the end of what's loaded: fetch the next page.
                 if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
             }
