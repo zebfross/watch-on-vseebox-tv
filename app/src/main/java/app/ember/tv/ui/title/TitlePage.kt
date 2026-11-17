@@ -144,6 +144,9 @@ fun TitlePage(
                                 style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
                                 maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 900.dp),
                             )
+                            detail?.networks?.takeIf { it.isNotEmpty() }?.let { nets ->
+                                Text("On " + nets.joinToString(", "), style = EmberType.titleMd, color = Ember.onSurfaceVariant)
+                            }
                             detail?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
                                 Text("Starring " + cast.take(5).joinToString(", "), style = EmberType.bodySm, color = Ember.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }

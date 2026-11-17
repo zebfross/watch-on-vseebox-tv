@@ -54,6 +54,8 @@ data class TitleDetail(
     val rated: String? = null,
     val services: List<String> = emptyList(),
     val apps: List<AppAvailability> = emptyList(),
+    /** Series: the networks it aired on. */
+    val networks: List<String> = emptyList(),
 )
 
 @Serializable
@@ -74,6 +76,7 @@ data class Facets(
     val genre: List<Facet> = emptyList(),
     val lang: List<Facet> = emptyList(),
     val service: List<Facet> = emptyList(),
+    val network: List<Facet> = emptyList(),
 )
 
 @Serializable

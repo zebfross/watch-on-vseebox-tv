@@ -5,7 +5,7 @@ import java.util.Locale
 /**
  * Every filter the website's search has, as the same query parameters
  * (shared/src/shared/query.gleam `to_params`), so a search means the same on
- * the TV as on the site: type, genre (+ genre_mode), lang, service, year_min,
+ * the TV as on the site: type, genre (+ genre_mode), lang, service, network, year_min,
  * year_max, imdb_min, rt_min, votes_min, quality=4k and sort.
  */
 data class Filters(
@@ -18,6 +18,8 @@ data class Filters(
     val langs: List<String> = emptyList(),
     /** Streaming service keys (Services). */
     val services: List<String> = emptyList(),
+    /** TV networks, TMDB's names ("Showtime"): series that aired on any of them. */
+    val networks: List<String> = emptyList(),
     val yearMin: Int? = null,
     val yearMax: Int? = null,
     val imdbMin: Double? = null,
@@ -30,7 +32,7 @@ data class Filters(
     /** How many filters are set (not counting the sort). */
     val count: Int
         get() = listOf(
-            type != null, genres.isNotEmpty(), langs.isNotEmpty(), services.isNotEmpty(),
+            type != null, genres.isNotEmpty(), langs.isNotEmpty(), services.isNotEmpty(), networks.isNotEmpty(),
             yearMin != null || yearMax != null, imdbMin != null, rtMin != null, votesMin != null, fourK,
         ).count { it }
 
@@ -42,6 +44,7 @@ data class Filters(
         if (allGenres && genres.size > 1) add("genre_mode" to "all")
         if (langs.isNotEmpty()) add("lang" to langs.joinToString(","))
         if (services.isNotEmpty()) add("service" to services.joinToString(","))
+        if (networks.isNotEmpty()) add("network" to networks.joinToString(","))
         yearMin?.let { add("year_min" to it.toString()) }
         yearMax?.let { add("year_max" to it.toString()) }
         imdbMin?.let { add("imdb_min" to (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString())) }

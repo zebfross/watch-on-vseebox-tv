@@ -41,7 +41,7 @@ import app.ember.tv.ui.theme.EmberType
 import java.time.Year
 
 /** Which picker is open. */
-enum class FilterPicker { Type, Sort, Genres, Language, Service, Year, Ratings }
+enum class FilterPicker { Type, Sort, Genres, Language, Service, Network, Year, Ratings }
 
 /**
  * The website's filters as a row of chips under the search box. Each chip
@@ -55,6 +55,7 @@ fun FilterBar(filters: Filters, hasQuery: Boolean, firstChip: FocusRequester, on
         add(Triple(FilterPicker.Genres, "Genres", summary(filters.genres) { it }))
         add(Triple(FilterPicker.Language, "Language", summary(filters.langs, ::languageName)))
         add(Triple(FilterPicker.Service, "Service", summary(filters.services, Services::name)))
+        add(Triple(FilterPicker.Network, "Network", summary(filters.networks) { it }))
         add(Triple(FilterPicker.Year, "Year", yearLabel(filters.yearMin, filters.yearMax)))
         add(Triple(FilterPicker.Ratings, "Ratings", ratingsLabel(filters)))
     }
@@ -142,6 +143,11 @@ fun FilterPickerDialog(
             "Streaming service", facets.service, filters.services, Services::name,
             onToggle = { s -> onChange(filters.copy(services = toggle(filters.services, s))) },
             onClear = { onChange(filters.copy(services = emptyList())) }, onDismiss = onDismiss,
+        )
+        FilterPicker.Network -> MultiPick(
+            "TV network", facets.network, filters.networks, { it },
+            onToggle = { n -> onChange(filters.copy(networks = toggle(filters.networks, n))) },
+            onClear = { onChange(filters.copy(networks = emptyList())) }, onDismiss = onDismiss,
         )
         FilterPicker.Year -> {
             val y = Year.now().value
