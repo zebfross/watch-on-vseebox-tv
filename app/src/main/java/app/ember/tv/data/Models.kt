@@ -57,7 +57,24 @@ data class TitleDetail(
 )
 
 @Serializable
-data class SearchResponse(val total: Int, val page: Int, val per: Int, val results: List<Card>)
+data class SearchResponse(
+    val total: Int,
+    val page: Int,
+    val per: Int,
+    val results: List<Card>,
+    /** Counts per genre, language and service for the current search (for the filter pickers). */
+    val facets: Facets = Facets(),
+)
+
+@Serializable
+data class Facet(val value: String, val count: Int)
+
+@Serializable
+data class Facets(
+    val genre: List<Facet> = emptyList(),
+    val lang: List<Facet> = emptyList(),
+    val service: List<Facet> = emptyList(),
+)
 
 @Serializable
 data class Me(val email: String, @SerialName("display_name") val displayName: String? = null)

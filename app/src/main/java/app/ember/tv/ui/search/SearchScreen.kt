@@ -36,6 +36,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Text
 import app.ember.tv.data.Api
 import app.ember.tv.data.Card
+import app.ember.tv.data.Facets
+import app.ember.tv.data.Filters
 import app.ember.tv.data.WatchList
 import app.ember.tv.ui.WatchApp
 import app.ember.tv.ui.components.ButtonKind
@@ -60,8 +62,12 @@ import kotlinx.coroutines.launch
 
 data class SearchState(
     val query: String = "",
+    val filters: Filters = Filters(),
     val results: List<Card> = emptyList(),
     val total: Int = 0,
+    /** Pages loaded so far (48 titles each). */
+    val page: Int = 1,
+    val facets: Facets = Facets(),
     val loading: Boolean = false,
     val lists: List<WatchList> = emptyList(),
     val message: String? = null,
@@ -87,13 +93,35 @@ class SearchViewModel(private val api: Api) : ViewModel() {
         run(q, immediate = false)
     }
 
+    /** New filters: search again at once (the pickers apply each change as it's made). */
+    fun setFilters(f: Filters) {
+        _state.update { it.copy(filters = f) }
+        run(_state.value.query, immediate = true)
+    }
+
     private fun run(q: String, immediate: Boolean) {
         job?.cancel()
         job = viewModelScope.launch {
             if (!immediate) delay(400)
             _state.update { it.copy(loading = true) }
-            runCatching { api.search(q.trim(), sort = if (q.isBlank()) "trending" else "relevance") }
-                .onSuccess { r -> _state.update { it.copy(results = r.results, total = r.total, loading = false) } }
+            runCatching { api.search(q.trim(), _state.value.filters, page = 1) }
+                .onSuccess { r ->
+                    _state.update { it.copy(results = r.results, total = r.total, page = 1, facets = r.facets, loading = false) }
+                }
+                .onFailure { e -> _state.update { it.copy(loading = false, message = e.message) } }
+        }
+    }
+
+    /** The next page, when focus nears the end of what's loaded. */
+    fun loadMore() {
+        val s = _state.value
+        if (s.loading || s.results.size >= s.total) return
+        _state.update { it.copy(loading = true) }
+        job = viewModelScope.launch {
+            runCatching { api.search(s.query.trim(), s.filters, page = s.page + 1) }
+                .onSuccess { r ->
+                    _state.update { it.copy(results = it.results + r.results.filter { c -> it.results.none { o -> o.key == c.key } }, page = s.page + 1, loading = false) }
+                }
                 .onFailure { e -> _state.update { it.copy(loading = false, message = e.message) } }
         }
     }
@@ -122,7 +150,9 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     var picked by remember { mutableStateOf<Card?>(null) }
+    var picker by remember { mutableStateOf<FilterPicker?>(null) }
     val firstResult = remember { FocusRequester() }
+    val firstChip = remember { FocusRequester() }
 
     LaunchedEffect(state.message) {
         state.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
@@ -137,13 +167,15 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
             imeAction = ImeAction.Search,
             modifier = Modifier.fillMaxWidth().focusRequester(contentFocus)
                 // DOWN goes to the first result, not whichever is below the middle of the box.
-                .focusProperties { if (state.results.isNotEmpty()) down = firstResult },
+                .focusProperties { down = firstChip },
         )
+        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onOpen = { picker = it }, onChange = vm::setFilters)
         SectionLabel(
             when {
-                state.loading -> "Searching…"
-                state.query.isBlank() -> "Trending now"
-                else -> "${state.total} results"
+                state.loading && state.results.isEmpty() -> "Searching…"
+                state.query.isBlank() && state.filters.count == 0 && state.filters.sort == null -> "Trending now"
+                state.total == 1 -> "1 title"
+                else -> "%,d titles".format(state.total)
             },
             icon = Icons.SEARCH,
         )
@@ -156,8 +188,14 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
         ) {
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
                 TitleCard(card, onClick = { picked = card }, modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
+                // Near the end of what's loaded: fetch the next page.
+                if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
             }
         }
+    }
+
+    picker?.let { p ->
+        FilterPickerDialog(p, state.filters, state.query.isNotBlank(), state.facets, onChange = vm::setFilters, onDismiss = { picker = null })
     }
 
     picked?.let { card ->

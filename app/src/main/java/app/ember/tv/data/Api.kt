@@ -132,11 +132,10 @@ class Api(private val session: Session) {
 
     suspend fun detail(card: Card): TitleDetail = get("/api/title/${card.kind}/${card.contentId}")
 
-    suspend fun search(query: String, sort: String = "relevance", page: Int = 1): SearchResponse {
+    /** The website's search, with every filter it has ([Filters.params]). */
+    suspend fun search(query: String, filters: Filters = Filters(), page: Int = 1): SearchResponse {
         val url = "$base/api/search".toHttpUrl().newBuilder()
-            .addQueryParameter("q", query)
-            .addQueryParameter("sort", sort)
-            .addQueryParameter("page", page.toString())
+            .apply { filters.params(query, page).forEach { (k, v) -> addQueryParameter(k, v) } }
             .build()
         return call(Request.Builder().url(url).get())
     }
