@@ -1,0 +1,253 @@
+package app.ember.tv.ui.account
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
+import app.ember.tv.BuildConfig
+import app.ember.tv.data.Api
+import app.ember.tv.data.Session
+import app.ember.tv.ui.components.ButtonKind
+import app.ember.tv.ui.components.EmberButton
+import app.ember.tv.ui.components.EmberTextField
+import app.ember.tv.ui.components.Icon
+import app.ember.tv.ui.components.Icons
+import app.ember.tv.ui.components.Rounded
+import app.ember.tv.ui.theme.Ember
+import app.ember.tv.ui.theme.EmberType
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.activity.compose.BackHandler
+import app.ember.tv.data.ApiException
+import app.ember.tv.data.PairStatus
+import app.ember.tv.data.Pairing
+import app.ember.tv.ui.components.QrCode
+
+private val siteHost: String get() = BuildConfig.API_BASE.substringAfter("://").trimEnd('/')
+
+/**
+ * Signing in. The main way is from a phone: scan the QR code, approve on the
+ * site, and the TV signs itself in (server/tv_pairing.gleam). Email and
+ * password with the remote are still there for anyone without a phone handy.
+ */
+@Composable
+fun SignInScreen(api: Api) {
+    var withPassword by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize().background(Ember.surfaceLowest)
+            .background(Brush.radialGradient(listOf(Ember.primaryContainer.copy(alpha = 0.14f), Color.Transparent), radius = 1100f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (withPassword) PasswordSignIn(api, onBack = { withPassword = false })
+        else PhoneSignIn(api, onUsePassword = { withPassword = true })
+    }
+}
+
+@Composable
+private fun Brand() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(Ember.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(Icons.MOVIE, size = 22.dp, tint = Ember.surfaceLowest)
+        }
+        Column {
+            Text("Ember", style = EmberType.headlineMd, color = Ember.primary)
+            Text("Works with Heat VOD and VOD Ultra", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+        }
+    }
+}
+
+/** The QR code and code to type, while asking the site every few seconds. */
+@Composable
+private fun PhoneSignIn(api: Api, onUsePassword: () -> Unit) {
+    var pairing by remember { mutableStateOf<Pairing?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var secondsLeft by remember { mutableStateOf(0) }
+    val buttonFocus = remember { FocusRequester() }
+
+    // Get a code, then ask until it's approved; a code that runs out is
+    // swapped for a new one, so the screen can be left up.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val p = try {
+                api.startPairing()
+            } catch (e: Exception) {
+                problem = "Can't reach $siteHost. Check the internet connection."
+                pairing = null
+                delay(10_000)
+                continue
+            }
+            pairing = p; problem = null
+            val ends = System.currentTimeMillis() + p.expiresIn * 1000L
+            var renew = false
+            while (!renew) {
+                secondsLeft = ((ends - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+                delay(p.interval * 1000L)
+                // A dropped connection just means asking again next time.
+                runCatching { api.checkPairing(p) }
+                    .onSuccess { status ->
+                        when (status) {
+                            PairStatus.Waiting -> if (System.currentTimeMillis() > ends) renew = true
+                            PairStatus.Expired -> renew = true
+                            // The session now holds the key: the app moves on to the lists.
+                            is PairStatus.SignedIn -> return@LaunchedEffect
+                        }
+                    }
+                    .onFailure { e -> if (e is ApiException && e.status != 429) problem = e.message }
+            }
+        }
+    }
+
+    Row(
+        Modifier.background(Ember.surfaceContainer.copy(alpha = 0.92f), Rounded).padding(32.dp),
+        horizontalArrangement = Arrangement.spacedBy(36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(220.dp).clip(Rounded).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            val p = pairing
+            if (p != null) QrCode(p.url, Modifier.size(208.dp))
+            else Text("…", style = EmberType.headlineLg, color = Color.Black)
+        }
+        Column(Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Brand()
+            Text("Sign in with your phone", style = EmberType.headlineLg, color = Ember.onSurface)
+            Text(
+                "Scan the code with your phone's camera and approve this TV. You'll sign in to $siteHost there if you need to.",
+                style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Or go to", style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+                Text("$siteHost/tv", style = EmberType.titleMd, color = Ember.onSurface)
+            }
+            Text(
+                pairing?.code ?: "····-····",
+                style = EmberType.headlineXl.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                color = Ember.primary,
+            )
+            Text(
+                problem ?: when {
+                    pairing == null -> "Getting a code…"
+                    secondsLeft > 0 -> "Waiting for your phone · new code in ${(secondsLeft + 59) / 60} min"
+                    else -> "Waiting for your phone…"
+                },
+                style = EmberType.bodySm,
+                color = if (problem != null) Ember.error else Ember.outline,
+            )
+            EmberButton(
+                "Use email and password instead", onUsePassword,
+                Modifier.focusRequester(buttonFocus), icon = Icons.PERSON,
+            )
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { buttonFocus.requestFocus() } }
+}
+
+/** Email and password, typed with the remote; the app then keeps an API key. */
+@Composable
+private fun PasswordSignIn(api: Api, onBack: () -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val emailFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+    val submit: () -> Unit = {
+        if (!busy && email.isNotBlank() && password.isNotEmpty()) {
+            busy = true; error = null
+            scope.launch {
+                runCatching { api.signIn(email.trim(), password) }
+                    .onFailure { error = it.message ?: "Couldn't sign in." }
+                busy = false
+            }
+        }
+    }
+    BackHandler(onBack = onBack)
+
+    Column(
+        Modifier.width(420.dp).background(Ember.surfaceContainer.copy(alpha = 0.9f), Rounded).padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Brand()
+        Text(
+            "Sign in with your $siteHost account to see your lists.",
+            style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
+        )
+        EmberTextField(
+            email, { email = it }, "Email",
+            Modifier.fillMaxWidth().focusRequester(emailFocus),
+            keyboardType = KeyboardType.Email, imeAction = ImeAction.Next,
+            onSubmit = { passwordFocus.requestFocus() },
+        )
+        EmberTextField(
+            password, { password = it }, "Password",
+            Modifier.fillMaxWidth().focusRequester(passwordFocus),
+            password = true, imeAction = ImeAction.Go, onSubmit = submit,
+        )
+        error?.let { Text(it, style = EmberType.bodySm, color = Ember.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            EmberButton(if (busy) "Signing in…" else "Sign in", submit, kind = ButtonKind.Primary, icon = Icons.PERSON)
+            EmberButton("Use my phone", onBack)
+        }
+        Text(
+            "No account yet? Make one at $siteHost.",
+            style = EmberType.bodySm, color = Ember.outline,
+        )
+    }
+    LaunchedEffect(Unit) { emailFocus.requestFocus() }
+}
+
+@Composable
+fun SettingsScreen(session: Session, contentFocus: FocusRequester) {
+    Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("Settings", style = EmberType.headlineXl, color = Ember.onSurface)
+        Column(
+            Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row("Account", session.email ?: "—")
+            Row("Server", siteHost)
+            Row("Version", BuildConfig.VERSION_NAME)
+        }
+        EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
+        Text(
+            "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
+            style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
+        )
+    }
+}
+
+@Composable
+private fun Row(label: String, value: String) {
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+        Text(value, style = EmberType.titleMd, color = Ember.onSurface)
+    }
+}

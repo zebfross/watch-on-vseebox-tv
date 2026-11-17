@@ -1,0 +1,190 @@
+package app.ember.tv.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import app.ember.tv.ui.components.Icon
+import app.ember.tv.ui.components.Icons
+import app.ember.tv.ui.components.Kbd
+import app.ember.tv.ui.components.Rounded
+import app.ember.tv.ui.theme.Ember
+import app.ember.tv.ui.theme.EmberType
+
+enum class Screen(val label: String, val icon: ImageVector) {
+    Search("Search", Icons.SEARCH),
+    Watchlists("Watchlists", Icons.WATCHLISTS),
+    Settings("Settings", Icons.SETTINGS),
+}
+
+/**
+ * The frame around every signed-in screen: the left rail, and the strip of
+ * remote hints along the bottom. [content] fills the rest.
+ */
+@Composable
+fun AppShell(
+    current: Screen,
+    email: String?,
+    onNavigate: (Screen) -> Unit,
+    navFocus: FocusRequester,
+    hints: List<Pair<String, String>>,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxSize().background(Ember.surfaceLowest)
+            .background(
+                Brush.radialGradient(
+                    listOf(Ember.primaryContainer.copy(alpha = 0.10f), Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(300f, 200f),
+                    radius = 900f,
+                )
+            )
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            Sidebar(current, email, onNavigate, navFocus)
+            Column(Modifier.fillMaxHeight().weight(1f)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                HintBar(hints)
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, navFocus: FocusRequester) {
+    Column(
+        Modifier.fillMaxHeight().width(196.dp)
+            .shadow(24.dp)
+            .background(Ember.surfaceLowest.copy(alpha = 0.95f))
+            .padding(start = 28.dp, end = 14.dp, top = 28.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Brand()
+            // Moving into the rail from the right lands on the current screen,
+            // not on whichever item happens to be level with the focus.
+            Column(
+                Modifier.focusProperties { enter = { navFocus } }.focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Screen.entries.forEach { screen ->
+                    NavItem(
+                        screen = screen,
+                        selected = screen == current,
+                        onClick = { onNavigate(screen) },
+                        modifier = if (screen == current) Modifier.focusRequester(navFocus) else Modifier,
+                    )
+                }
+            }
+        }
+        if (email != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Ember.primary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.PERSON, size = 16.dp, tint = Ember.onPrimary)
+                }
+                Column {
+                    Text("Signed in", style = EmberType.labelSm, color = Ember.primary)
+                    Text(email, style = EmberType.labelMd, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Brand() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.size(30.dp).shadow(12.dp, RoundedCornerShape(8.dp), ambientColor = Ember.primaryContainer, spotColor = Ember.primaryContainer)
+                .clip(RoundedCornerShape(8.dp)).background(Ember.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.MOVIE, size = 18.dp, tint = Ember.surfaceLowest) }
+        Column {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = Ember.primary)) { append("EMBER") }
+                },
+                style = EmberType.headlineSm,
+            )
+            Text("WORKS WITH HEAT VOD", style = EmberType.labelSm.copy(fontSize = 8.sp), color = Ember.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun NavItem(screen: Screen, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = ClickableSurfaceDefaults.shape(Rounded),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Ember.surfaceHigh else Color.Transparent,
+            contentColor = if (selected) Ember.primary else Ember.onSurfaceVariant,
+            focusedContainerColor = Ember.primaryContainer,
+            focusedContentColor = Ember.onPrimary,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(screen.icon, size = 20.dp)
+            Text(screen.label, style = EmberType.titleMd)
+        }
+    }
+}
+
+/** The bottom strip: which remote button does what on this screen. */
+@Composable
+private fun HintBar(hints: List<Pair<String, String>>) {
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).background(Ember.surfaceLowest.copy(alpha = 0.9f)).padding(horizontal = 32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        hints.forEach { (key, action) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Kbd(key)
+                Text(action, style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("EMBER", style = EmberType.labelSm, color = Ember.onSurfaceVariant)
+    }
+}

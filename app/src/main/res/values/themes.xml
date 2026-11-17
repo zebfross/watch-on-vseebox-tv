@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Ember" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ember_bg</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <color name="ember_bg">#0A0E16</color>
+</resources>

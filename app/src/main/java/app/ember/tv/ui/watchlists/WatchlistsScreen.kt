@@ -1,0 +1,468 @@
+package app.ember.tv.ui.watchlists
+
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
+import app.ember.tv.data.Card
+import app.ember.tv.data.TitleDetail
+import app.ember.tv.data.WatchList
+import app.ember.tv.ui.WatchApp
+import app.ember.tv.ui.components.ButtonKind
+import app.ember.tv.ui.components.Chip
+import app.ember.tv.ui.components.ConfirmDialog
+import app.ember.tv.ui.components.Dot
+import app.ember.tv.ui.components.EmberButton
+import app.ember.tv.ui.components.EmberDialog
+import app.ember.tv.ui.components.EmberSurface
+import app.ember.tv.ui.components.Icon
+import app.ember.tv.ui.components.Icons
+import app.ember.tv.ui.components.Kbd
+import app.ember.tv.ui.components.Poster
+import app.ember.tv.ui.components.Rounded
+import app.ember.tv.ui.components.ScoreBadges
+import app.ember.tv.ui.components.SectionLabel
+import app.ember.tv.ui.components.TextInputDialog
+import app.ember.tv.ui.components.TitleCard
+import app.ember.tv.ui.components.metaLine
+import app.ember.tv.ui.components.runtimeText
+import app.ember.tv.ui.theme.Ember
+import app.ember.tv.ui.theme.EmberType
+import app.ember.tv.ui.watch
+import app.ember.tv.ui.watchApps
+import coil.compose.AsyncImage
+import kotlin.math.roundToInt
+
+private sealed interface Prompt {
+    data object NewList : Prompt
+    data object Manage : Prompt
+    data object Rename : Prompt
+    data object DeleteList : Prompt
+    data class Remove(val card: Card) : Prompt
+}
+
+/** Watchlists & My Lists: switch lists, see what's in one, and watch from it. */
+@Composable
+fun WatchlistsScreen(vm: WatchlistsViewModel, onAddTitles: () -> Unit, contentFocus: FocusRequester) {
+    val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    var prompt by remember { mutableStateOf<Prompt?>(null) }
+
+    LaunchedEffect(state.message) {
+        state.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Backdrop(state.spotlight)
+        when {
+            state.loading -> Centered("Loading your lists…")
+            state.error != null -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(state.error!!, style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+                Spacer(Modifier.height(16.dp))
+                EmberButton("Try again", vm::refresh, Modifier.focusRequester(contentFocus), kind = ButtonKind.Primary)
+            }
+            else -> Content(
+                state = state,
+                contentFocus = contentFocus,
+                onSelectList = vm::select,
+                onFocusTitle = vm::focus,
+                onWatch = { card, app -> watch(context, card, app)?.let(vm::say) },
+                onPrompt = { prompt = it },
+                onAddTitles = onAddTitles,
+            )
+        }
+    }
+
+    when (val p = prompt) {
+        Prompt.NewList -> TextInputDialog(
+            title = "New list", placeholder = "Name, e.g. Weekend movie night", confirm = "Create",
+            onConfirm = { vm.createList(it); prompt = null }, onDismiss = { prompt = null },
+        )
+        Prompt.Manage -> state.active?.let { list ->
+            EmberDialog(list.name, onDismiss = { prompt = null }) {
+                val first = remember { FocusRequester() }
+                Text("${list.items.size} titles", style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EmberButton("Rename", { prompt = Prompt.Rename }, Modifier.focusRequester(first), icon = Icons.RENAME)
+                    EmberButton("Delete list", { prompt = Prompt.DeleteList }, icon = Icons.DELETE, kind = ButtonKind.Danger)
+                }
+                Text(
+                    "Lists are sorted with the newest additions first.",
+                    style = EmberType.bodySm, color = Ember.outline,
+                )
+                LaunchedEffect(Unit) { first.requestFocus() }
+            }
+        }
+        Prompt.Rename -> TextInputDialog(
+            title = "Rename list", initial = state.active?.name.orEmpty(), placeholder = "List name", confirm = "Save",
+            onConfirm = { vm.renameActive(it); prompt = null }, onDismiss = { prompt = null },
+        )
+        Prompt.DeleteList -> ConfirmDialog(
+            title = "Delete \"${state.active?.name}\"?",
+            body = "The list and its ${state.active?.items?.size ?: 0} titles go for good. The titles stay in the catalog.",
+            confirm = "Delete", onConfirm = { vm.deleteActive(); prompt = null }, onDismiss = { prompt = null },
+        )
+        is Prompt.Remove -> ConfirmDialog(
+            title = "Remove \"${p.card.title}\"?",
+            body = "From ${state.active?.name}.",
+            confirm = "Remove", onConfirm = { vm.remove(p.card); prompt = null }, onDismiss = { prompt = null },
+        )
+        null -> {}
+    }
+}
+
+@Composable
+private fun Content(
+    state: WatchlistsState,
+    contentFocus: FocusRequester,
+    onSelectList: (Int) -> Unit,
+    onFocusTitle: (Card) -> Unit,
+    onWatch: (Card, WatchApp) -> Unit,
+    onPrompt: (Prompt) -> Unit,
+    onAddTitles: () -> Unit,
+) {
+    // The page is taller than the screen. Rather than scrolling bit by bit,
+    // it has two resting places: the top (header and list tabs) while focus
+    // is up there, and "spotlight + titles" once focus moves down to them.
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var lowerTop by remember { mutableStateOf(0) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 32.dp, end = 40.dp, top = 24.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(
+            Modifier.onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; scroll.animateScrollTo(0) } },
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Header(state, onNewList = { onPrompt(Prompt.NewList) }, onManage = { onPrompt(Prompt.Manage) })
+            ListSwitcher(state.lists, state.activeId, contentFocus, onSelectList, onNewList = { onPrompt(Prompt.NewList) })
+        }
+        Column(
+            Modifier
+                .onGloballyPositioned { lowerTop = it.positionInParent().y.toInt() }
+                // After a frame, so this wins over the default "scroll the focused item into view".
+                .onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; scroll.animateScrollTo(lowerTop - 8) } },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val spot = state.spotlight
+            if (spot != null) {
+                Spotlight(
+                    card = spot,
+                    detail = state.detail,
+                    rank = state.titles.indexOfFirst { it.key == spot.key } + 1,
+                    onWatch = { app -> onWatch(spot, app) },
+                    onRemove = { onPrompt(Prompt.Remove(spot)) },
+                )
+            }
+            TitlesRail(state, onFocusTitle, onWatch = { onWatch(it, WatchApp.HeatVod) }, onRemove = { onPrompt(Prompt.Remove(it)) }, onAddTitles = onAddTitles)
+        }
+    }
+}
+
+@Composable
+private fun Header(state: WatchlistsState, onNewList: () -> Unit, onManage: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Dot()
+                Text("YOUR LIBRARY", style = EmberType.labelSm, color = Ember.primary)
+                Text(
+                    "${plural(state.lists.size, "list")} • ${plural(state.totalTitles, "title")}",
+                    style = EmberType.labelSm, color = Ember.onSurfaceVariant,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Ember.surfaceHigh.copy(alpha = 0.8f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            Text("Watchlists & My Lists", style = EmberType.headlineXl, color = Ember.onSurface)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            EmberButton("New list", onNewList, icon = Icons.ADD)
+            EmberButton("Manage list", onManage, icon = Icons.SETTINGS)
+        }
+    }
+}
+
+@Composable
+private fun ListSwitcher(
+    lists: List<WatchList>,
+    activeId: Int?,
+    contentFocus: FocusRequester,
+    onSelect: (Int) -> Unit,
+    onNewList: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionLabel("Switch list", icon = Icons.LIBRARY)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 6.dp, horizontal = 6.dp),
+        ) {
+            items(lists, key = { it.id }) { list ->
+                val active = list.id == activeId
+                EmberSurface(
+                    onClick = { onSelect(list.id) },
+                    modifier = if (active) Modifier.focusRequester(contentFocus) else Modifier,
+                    color = if (active) Ember.primaryContainer else Ember.surfaceContainer.copy(alpha = 0.85f),
+                    focusedColor = if (active) Ember.primary else Ember.surfaceHigh,
+                ) {
+                    val fg = if (active) Ember.onPrimary else Ember.onSurface
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(if (active) Icons.LIST_ACTIVE else Icons.LIST, size = 20.dp, tint = if (active) Ember.onPrimary else Ember.outline)
+                        Column {
+                            Text(list.name, style = EmberType.titleMd, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                            Text(
+                                plural(list.items.size, "title") + if (active) " • Showing" else "",
+                                style = EmberType.labelSm, color = if (active) Ember.onPrimaryContainer else Ember.outline,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                EmberSurface(onClick = onNewList, color = Ember.surfaceLow.copy(alpha = 0.6f)) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 17.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.NEW_LIST, size = 18.dp, tint = Ember.onSurfaceVariant)
+                        Text("New", style = EmberType.titleMd, color = Ember.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (WatchApp) -> Unit, onRemove: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(listOf(Ember.surfaceLow, Ember.surfaceContainer, Ember.surfaceLow)))
+            // The design's cyan glow behind the focused poster.
+            .background(Brush.radialGradient(listOf(Ember.primary.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(120f, 80f), radius = 420f))
+            .padding(16.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.width(96.dp).aspectRatio(2f / 3f)
+                    .shadow(20.dp, Rounded, ambientColor = Ember.primaryContainer, spotColor = Ember.primaryContainer)
+                    .clip(Rounded).border(2.dp, Ember.primary, Rounded),
+            ) {
+                Poster(card, 342, Modifier.fillMaxSize())
+                if (rank > 0) {
+                    Text(
+                        "#$rank",
+                        style = EmberType.metric, color = Ember.surfaceLowest,
+                        modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Ember.primary).padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Chip(if (card.isShow) "Series" else "Movie", color = Ember.primary)
+                    card.quality?.let { Chip(it) }
+                    detail?.rated?.let { Chip(it) }
+                    val meta = listOfNotNull(metaLine(card).ifEmpty { null }, card.genres.take(2).joinToString(" / ").ifEmpty { null })
+                    Text(meta.joinToString("  •  "), style = EmberType.bodySm, color = Ember.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(card.title, style = EmberType.headlineLg, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val overview = detail?.overview ?: detail?.blurb
+                Text(
+                    overview ?: if (detail == null) " " else "No synopsis yet.",
+                    style = EmberType.bodySm.copy(fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                    color = Ember.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(36.dp),
+                )
+                ScoreBadges(card)
+                val apps = watchApps(detail)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    apps.forEachIndexed { i, (app, quality) ->
+                        EmberButton(
+                            label = (if (i == 0 && apps.size == 1) "Watch on " else "") + app.label + (quality?.let { " · $it" } ?: ""),
+                            onClick = { onWatch(app) },
+                            icon = if (i == 0) Icons.PLAY else Icons.OPEN,
+                            kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,
+                            large = i == 0 && apps.size == 1,
+                        )
+                    }
+                    if (detail != null && apps.isEmpty()) {
+                        Text("Not in Heat VOD or VOD Ultra right now.", style = EmberType.bodySm, color = Ember.outline)
+                    }
+                    EmberButton("Remove", onRemove, icon = Icons.REMOVE, kind = ButtonKind.Danger)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitlesRail(
+    state: WatchlistsState,
+    onFocus: (Card) -> Unit,
+    onWatch: (Card) -> Unit,
+    onRemove: (Card) -> Unit,
+    onAddTitles: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                Text(state.active?.name ?: "Titles", style = EmberType.headlineSm, color = Ember.onSurface)
+                Text("(${plural(state.titles.size, "title")})", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+            }
+            if (state.titles.isNotEmpty()) Stats(state.titles)
+        }
+        if (state.titlesLoading && state.titles.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                Text("Loading…", style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+            }
+            return@Column
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 7.dp, horizontal = 4.dp)) {
+            itemsIndexed(state.titles, key = { _, c -> c.key }) { i, card ->
+                var focused by remember { mutableStateOf(false) }
+                TitleCard(
+                    card = card,
+                    badge = "#${i + 1}",
+                    focused = focused,
+                    onClick = { onWatch(card) },
+                    onLongClick = { onRemove(card) },
+                    modifier = Modifier.width(102.dp).onFocusChanged {
+                        focused = it.isFocused
+                        if (it.isFocused) onFocus(card)
+                    },
+                )
+            }
+            item { AddTitleCard(onAddTitles, empty = state.titles.isEmpty()) }
+        }
+    }
+}
+
+@Composable
+private fun AddTitleCard(onClick: () -> Unit, empty: Boolean) {
+    EmberSurface(onClick = onClick, modifier = Modifier.width(if (empty) 260.dp else 102.dp).height(198.dp), color = Ember.surfaceLow.copy(alpha = 0.8f)) {
+        Column(
+            Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Ember.surfaceHigh), contentAlignment = Alignment.Center) {
+                Icon(Icons.SEARCH, size = 24.dp, tint = Ember.primary)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Add titles", style = EmberType.headlineSm, color = Ember.onSurface)
+            Text(
+                if (empty) "This list is empty. Search the catalog to add something." else "Search the catalog",
+                style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** The design's stats strip, as one line: runtime, average scores, picture quality. */
+@Composable
+private fun Stats(titles: List<Card>) {
+    val movies = titles.filterNot { it.isShow }
+    val runtime = movies.mapNotNull { it.runtime }.sum()
+    val imdb = titles.mapNotNull { it.imdb }.takeIf { it.isNotEmpty() }?.average()
+    val rt = titles.mapNotNull { it.rt }.takeIf { it.isNotEmpty() }?.average()
+    val hd = titles.count { it.quality in setOf("4K", "1080p", "HD") }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (runtime > 0) Stat(Icons.TIMER, Ember.primary, "${runtime / 60}h ${runtime % 60}m of film")
+        if (imdb != null || rt != null) Stat(
+            Icons.RATING, Ember.tertiary,
+            listOfNotNull(imdb?.let { "%.1f IMDb".format(it) }, rt?.let { "${it.roundToInt()}% RT" }).joinToString(" · ") + " avg",
+        )
+        Stat(Icons.TV, Ember.secondary, "$hd of ${titles.size} in HD+")
+    }
+}
+
+@Composable
+private fun Stat(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, size = 15.dp, tint = tint)
+        Text(text, style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+    }
+}
+
+/** The focused title's poster, blurred and faded behind everything. */
+@Composable
+private fun Backdrop(card: Card?) {
+    if (card == null) return
+    Box(Modifier.fillMaxSize()) {
+        AsyncImage(
+            model = card.posterAt(342),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().alpha(if (Build.VERSION.SDK_INT >= 31) 0.30f else 0.12f).blurCompat(48),
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ember.surfaceLowest.copy(alpha = 0.85f), Ember.surfaceLowest))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ember.surfaceLowest, Ember.surfaceLowest.copy(alpha = 0.6f), Color.Transparent))))
+    }
+}
+
+/** Blur needs Android 12; older boxes get the unblurred, fainter image. */
+private fun Modifier.blurCompat(radius: Int): Modifier =
+    if (Build.VERSION.SDK_INT >= 31) blur(radius.dp) else this
+
+@Composable
+private fun Centered(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+    }
+}
+
+fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"

@@ -1,0 +1,169 @@
+package app.ember.tv.data
+
+import android.os.Build
+import app.ember.tv.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** A failed request, with the server's own message when it sent one. */
+class ApiException(val status: Int, message: String) : IOException(message)
+
+/**
+ * The site's internal API, signed in with a personal API key (`wovb_…`) sent
+ * as a bearer token. Signing in with email and password makes that key; see
+ * [signIn].
+ */
+class Api(private val session: Session) {
+    private val base = BuildConfig.API_BASE.trimEnd('/')
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+    private val jsonType = "application/json".toMediaType()
+
+    // ---- account -----------------------------------------------------------
+
+    /**
+     * Signs in with email and password, then trades the 30-day session for a
+     * personal API key named after this device, so the TV stays signed in.
+     * The session itself is logged out again; only the key is kept.
+     */
+    suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
+        val login = Request.Builder().url("$base/api/login")
+            .post(body(buildJsonObject { put("email", email); put("password", password) }.toString()))
+            .build()
+        val cookie = http.newCall(login).execute().use { res ->
+            if (!res.isSuccessful) throw failure(res.code, res.body?.string())
+            res.headers("Set-Cookie").firstOrNull { it.startsWith("mc_session=") }
+                ?.substringBefore(';')
+                ?: throw ApiException(res.code, "The server didn't start a session.")
+        }
+        val keyName = deviceName
+        val makeKey = Request.Builder().url("$base/api/keys")
+            .header("Cookie", cookie)
+            .post(body(buildJsonObject { put("name", keyName) }.toString()))
+            .build()
+        val token = http.newCall(makeKey).execute().use { res ->
+            val text = res.body?.string()
+            if (!res.isSuccessful) throw failure(res.code, text)
+            json.decodeFromString<NewKeyResponse>(text!!).token
+        }
+        runCatching {
+            http.newCall(
+                Request.Builder().url("$base/api/logout").header("Cookie", cookie).post(body("{}")).build()
+            ).execute().close()
+        }
+        session.save(token, email)
+    }
+
+    /** The name this TV goes by on the approval page and as its API key. */
+    val deviceName: String get() = "Ember TV (${Build.MODEL})".take(60)
+
+    /** Start signing in from a phone: a code and QR link to show. */
+    suspend fun startPairing(): Pairing = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$base/api/tv/pair")
+            .post(body(buildJsonObject { put("name", deviceName) }.toString()))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val text = res.body?.string()
+            if (!res.isSuccessful) throw failure(res.code, text)
+            json.decodeFromString<Pairing>(text!!)
+        }
+    }
+
+    /**
+     * Has the phone approved it yet? On approval this saves the key, which
+     * signs the app in.
+     */
+    suspend fun checkPairing(pairing: Pairing): PairStatus = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$base/api/tv/pair/claim")
+            .post(body(buildJsonObject { put("secret", pairing.secret) }.toString()))
+            .build()
+        http.newCall(req).execute().use { res ->
+            val text = res.body?.string()
+            when (res.code) {
+                202 -> PairStatus.Waiting
+                410 -> PairStatus.Expired
+                200 -> {
+                    val key = json.decodeFromString<PairedKey>(text!!)
+                    session.save(key.token, key.email)
+                    PairStatus.SignedIn(key.email)
+                }
+                else -> throw failure(res.code, text)
+            }
+        }
+    }
+
+    suspend fun me(): Me? = get<Me?>("/api/me")
+
+    // ---- lists -------------------------------------------------------------
+
+    suspend fun lists(): List<WatchList> = get<ListsResponse>("/api/lists").lists
+
+    suspend fun listTitles(listId: Int): List<Card> = get<TitlesResponse>("/api/lists/$listId/titles").titles
+
+    suspend fun createList(name: String): WatchList =
+        send("POST", "/api/lists", buildJsonObject { put("name", name) }.toString())
+
+    suspend fun renameList(listId: Int, name: String): List<WatchList> =
+        send<ListsResponse>("PATCH", "/api/lists/$listId", buildJsonObject { put("name", name) }.toString()).lists
+
+    suspend fun deleteList(listId: Int): List<WatchList> = send<ListsResponse>("DELETE", "/api/lists/$listId").lists
+
+    suspend fun addToList(listId: Int, card: Card): List<WatchList> =
+        send<ListsResponse>("PUT", "/api/lists/$listId/items/${card.kind}/${card.contentId}").lists
+
+    suspend fun removeFromList(listId: Int, card: Card): List<WatchList> =
+        send<ListsResponse>("DELETE", "/api/lists/$listId/items/${card.kind}/${card.contentId}").lists
+
+    // ---- titles ------------------------------------------------------------
+
+    suspend fun detail(card: Card): TitleDetail = get("/api/title/${card.kind}/${card.contentId}")
+
+    suspend fun search(query: String, sort: String = "relevance", page: Int = 1): SearchResponse {
+        val url = "$base/api/search".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("sort", sort)
+            .addQueryParameter("page", page.toString())
+            .build()
+        return call(Request.Builder().url(url).get())
+    }
+
+    // ---- plumbing ----------------------------------------------------------
+
+    private suspend inline fun <reified T> get(path: String): T = call(Request.Builder().url(base + path).get())
+
+    private suspend inline fun <reified T> send(method: String, path: String, payload: String? = null): T =
+        call(Request.Builder().url(base + path).method(method, payload?.let(::body) ?: if (method == "DELETE") null else body("{}")))
+
+    private suspend inline fun <reified T> call(builder: Request.Builder): T = withContext(Dispatchers.IO) {
+        session.token?.let { builder.header("Authorization", "Bearer $it") }
+        http.newCall(builder.build()).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                if (res.code == 401) session.clear()
+                throw failure(res.code, text)
+            }
+            json.decodeFromString<T>(text)
+        }
+    }
+
+    private fun body(text: String): RequestBody = text.toRequestBody(jsonType)
+
+    private fun failure(status: Int, text: String?): ApiException {
+        val message = text?.let { runCatching { json.decodeFromString<ApiError>(it).error }.getOrNull() }
+        return ApiException(status, message ?: "Request failed ($status).")
+    }
+}
