@@ -282,7 +282,7 @@ fun SettingsScreen(session: Session, contentFocus: FocusRequester, onSignIn: () 
                 style = EmberType.bodySm, color = Ember.outline,
             )
             Text(
-                "Ember is an independent project: not affiliated with or endorsed by VseeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
+                "Ember is an independent project: not affiliated with or endorsed by vSeeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
                 style = EmberType.bodySm, color = Ember.outline,
             )
         }
