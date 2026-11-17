@@ -116,7 +116,7 @@ private fun Main(app: EmberApp) {
                 contentFocus, onSignIn = { signingIn = true },
             ) else WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
             Screen.Home -> SearchScreen(search, contentFocus, onOpen = { openTitle = it })
-            Screen.Settings -> SettingsScreen(app.session, contentFocus, onSignIn = { signingIn = true })
+            Screen.Settings -> SettingsScreen(app.api, app.session, contentFocus, onSignIn = { signingIn = true })
         }
     }
 

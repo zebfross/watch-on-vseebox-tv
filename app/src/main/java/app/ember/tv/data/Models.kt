@@ -132,3 +132,7 @@ sealed interface PairStatus {
     data object Expired : PairStatus
     data class SignedIn(val email: String) : PairStatus
 }
+
+/** GET /api/meta: what Ember uses of it. */
+@Serializable
+data class SiteMeta(@SerialName("donate_url") val donateUrl: String? = null)

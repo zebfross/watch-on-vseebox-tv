@@ -128,6 +128,9 @@ class Api(private val session: Session) {
 
     suspend fun me(): Me? = get<Me?>("/api/me")
 
+    /** The site's settings Ember shows (the Support page). */
+    suspend fun meta(): SiteMeta = get("/api/meta")
+
     // ---- lists -------------------------------------------------------------
 
     suspend fun lists(): List<WatchList> = get<ListsResponse>("/api/lists").lists

@@ -2,6 +2,9 @@ package app.ember.tv.ui.account
 
 import app.ember.tv.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -244,47 +247,62 @@ fun SignInNeeded(title: String, text: String, contentFocus: FocusRequester, onSi
 }
 
 @Composable
-fun SettingsScreen(session: Session, contentFocus: FocusRequester, onSignIn: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("Settings", style = EmberType.headlineXl, color = Ember.onSurface)
+fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onSignIn: () -> Unit) {
+    // Two columns, so everything shows without scrolling (a remote can't
+    // scroll to what it can't focus): the settings, then Support and About.
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+    ) {
+        // Taller than the screen once signed in: it scrolls, and moving down
+        // to Sign out brings it into view.
         Column(
-            Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.width(460.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row("Account", session.email ?: "Not signed in")
-            Row("Server", siteHost)
-            Row("Version", BuildConfig.VERSION_NAME)
+            Text("Settings", style = EmberType.headlineXl, color = Ember.onSurface)
+            Column(
+                Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row("Account", session.email ?: "Not signed in")
+                Row("Server", siteHost)
+                Row("Version", BuildConfig.VERSION_NAME)
+            }
+            if (session.email == null) {
+                EmberButton("Sign in", onSignIn, Modifier.focusRequester(contentFocus), icon = Icons.PERSON, kind = ButtonKind.Primary)
+                Text(
+                    "Signing in keeps your watchlists, saves titles from here, and lets you send titles to this TV from the website.",
+                    style = EmberType.bodySm, color = Ember.outline,
+                )
+            } else {
+                PlayOnTvSetting()
+                UltraAutopilotSetting()
+                EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
+                Text(
+                    "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
+                    style = EmberType.bodySm, color = Ember.outline,
+                )
+            }
         }
-        if (session.email == null) {
-            EmberButton("Sign in", onSignIn, Modifier.focusRequester(contentFocus), icon = Icons.PERSON, kind = ButtonKind.Primary)
-            Text(
-                "Signing in keeps your watchlists, saves titles from here, and lets you send titles to this TV from the website.",
-                style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
-            )
-        } else {
-            PlayOnTvSetting()
-            UltraAutopilotSetting()
-            EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
-            Text(
-                "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
-                style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
-            )
-        }
-        // TMDB's required attribution: its logo and notice (developer.themoviedb.org/docs/faq).
-        Column(Modifier.width(520.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("About the data", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(R.drawable.tmdb_logo),
-                contentDescription = "TMDB",
-            )
-            Text(
-                "This product uses the TMDB API but is not endorsed or certified by TMDB.",
-                style = EmberType.bodySm, color = Ember.outline,
-            )
-            Text(
-                "Ember is an independent project: not affiliated with or endorsed by vSeeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
-                style = EmberType.bodySm, color = Ember.outline,
-            )
+        Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            SupportSection(api)
+            // TMDB's required attribution: its logo and notice (developer.themoviedb.org/docs/faq).
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("About the data", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.tmdb_logo),
+                    contentDescription = "TMDB",
+                )
+                Text(
+                    "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                    style = EmberType.bodySm, color = Ember.outline,
+                )
+                Text(
+                    "Ember is an independent project: not affiliated with or endorsed by vSeeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
+                    style = EmberType.bodySm, color = Ember.outline,
+                )
+            }
         }
     }
 }
@@ -386,5 +404,30 @@ private fun UltraAutopilotSetting() {
                 context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }, icon = Icons.OPEN)
+    }
+}
+
+/**
+ * Support (donate): when the site has a Support page (DONATE_URL), a QR code
+ * to open it on a phone, since paying on a TV is no fun. Nothing otherwise.
+ */
+@Composable
+private fun SupportSection(api: Api) {
+    var url by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { url = runCatching { api.meta().donateUrl }.getOrNull() }
+    val link = url ?: return
+    Column(
+        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Support Ember", style = EmberType.titleMd, color = Ember.onSurface)
+        Box(Modifier.size(112.dp).clip(Rounded).background(Color.White), contentAlignment = Alignment.Center) {
+            QrCode(link, Modifier.size(100.dp))
+        }
+        Text(
+            "Ember and Watch on vSeeBox are free and independent. If they help you, scan to chip in from your phone.",
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        Text(link.removePrefix("https://"), style = EmberType.labelMd, color = Ember.primary)
     }
 }
