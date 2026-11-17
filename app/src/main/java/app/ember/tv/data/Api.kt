@@ -152,6 +152,9 @@ class Api(private val session: Session) {
 
     suspend fun detail(card: Card): TitleDetail = get("/api/title/${card.kind}/${card.contentId}")
 
+    suspend fun episodes(card: Card): List<Season> =
+        get<EpisodesResponse>("/api/titles/${card.kind}/${card.contentId}/episodes").seasons
+
     /** The website's search, with every filter it has ([Filters.params]). */
     suspend fun search(query: String, filters: Filters = Filters(), page: Int = 1): SearchResponse {
         val url = "$base/api/search".toHttpUrl().newBuilder()

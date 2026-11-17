@@ -1,0 +1,325 @@
+package app.ember.tv.ui.title
+
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.Text
+import app.ember.tv.data.Api
+import app.ember.tv.data.Card
+import app.ember.tv.data.Season
+import app.ember.tv.data.Services
+import app.ember.tv.data.TitleDetail
+import app.ember.tv.data.WatchList
+import app.ember.tv.data.languageName
+import app.ember.tv.ui.WatchApp
+import app.ember.tv.ui.components.ButtonKind
+import app.ember.tv.ui.components.Chip
+import app.ember.tv.ui.components.EmberButton
+import app.ember.tv.ui.components.EmberDialog
+import app.ember.tv.ui.components.EmberSurface
+import app.ember.tv.ui.components.Icons
+import app.ember.tv.ui.components.Poster
+import app.ember.tv.ui.components.Rounded
+import app.ember.tv.ui.components.ScoreBadges
+import app.ember.tv.ui.components.SectionLabel
+import app.ember.tv.ui.components.runtimeText
+import app.ember.tv.ui.theme.Ember
+import app.ember.tv.ui.theme.EmberType
+import app.ember.tv.ui.watch
+import app.ember.tv.ui.watchApps
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+
+/**
+ * A title's own page, full screen: what it is, its scores and synopsis,
+ * where to watch it, saving it to lists, and for shows the seasons and
+ * episodes. Every way into Heat VOD or VOD Ultra from Ember's screens goes
+ * through here. BACK closes it, back to where it was opened from.
+ *
+ * [onListsChanged]: after saving to or removing from a list, so the screen
+ * underneath can show it.
+ */
+@Composable
+fun TitlePage(api: Api, card: Card, onDismiss: () -> Unit, onListsChanged: () -> Unit = {}) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var detail by remember(card.key) { mutableStateOf<TitleDetail?>(null) }
+    var seasons by remember(card.key) { mutableStateOf<List<Season>>(emptyList()) }
+    var lists by remember { mutableStateOf<List<WatchList>>(emptyList()) }
+    var saving by remember { mutableStateOf(false) }
+    var seasonIndex by remember(card.key) { mutableStateOf(0) }
+    val firstButton = remember { FocusRequester() }
+
+    LaunchedEffect(card.key) {
+        launch { runCatching { api.detail(card) }.onSuccess { detail = it } }
+        launch { runCatching { api.lists() }.onSuccess { lists = it } }
+        if (card.isShow) launch { runCatching { api.episodes(card) }.onSuccess { seasons = it } }
+    }
+
+    fun say(text: String?) { text?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(Ember.surfaceLowest)) {
+            Backdrop(card)
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 48.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item(key = "head") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                        Box(
+                            Modifier.width(250.dp).aspectRatio(2f / 3f)
+                                .shadow(24.dp, Rounded, ambientColor = Ember.primaryContainer, spotColor = Ember.primaryContainer)
+                                .clip(Rounded),
+                        ) { Poster(card, 500, Modifier.fillMaxSize()) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Chip(if (card.isShow) "Series" else "Movie", color = Ember.primary)
+                                card.quality?.let { Chip(it) }
+                                detail?.rated?.let { Chip(it) }
+                                Text(facts(card), style = EmberType.bodyMd, color = Ember.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(card.title, style = EmberType.headlineXl, color = Ember.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (card.genres.isNotEmpty()) {
+                                Text(card.genres.joinToString("  ·  "), style = EmberType.titleMd, color = Ember.onSurfaceVariant)
+                            }
+                            ScoreBadges(card)
+                            val overview = detail?.overview ?: detail?.blurb
+                            Text(
+                                overview ?: if (detail == null) " " else "No synopsis yet.",
+                                style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
+                                maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 900.dp),
+                            )
+                            detail?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
+                                Text("Starring " + cast.take(5).joinToString(", "), style = EmberType.bodySm, color = Ember.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+
+                            // Where to watch, then Save.
+                            val apps = watchApps(detail)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 6.dp),
+                            ) {
+                                apps.forEachIndexed { i, (app, quality) ->
+                                    EmberButton(
+                                        // "Watch on" only when there's one: two long buttons and Save don't fit.
+                                        label = (if (apps.size == 1) "Watch on " else "") + app.label + (quality?.let { " · $it" } ?: ""),
+                                        onClick = { say(watch(context, card, app)) },
+                                        modifier = if (i == 0) Modifier.focusRequester(firstButton) else Modifier,
+                                        icon = if (i == 0) Icons.PLAY else Icons.OPEN,
+                                        kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,
+                                        large = i == 0 && apps.size == 1,
+                                    )
+                                }
+                                val saved = lists.any { card.key in it.items }
+                                EmberButton(
+                                    if (saved) "Saved" else "Save",
+                                    onClick = { saving = true },
+                                    modifier = if (apps.isEmpty()) Modifier.focusRequester(firstButton) else Modifier,
+                                    icon = if (saved) Icons.WATCHLISTS else Icons.SAVE,
+                                )
+                            }
+                            if (detail != null && apps.isEmpty()) {
+                                Text("Not in Heat VOD or VOD Ultra right now.", style = EmberType.bodySm, color = Ember.outline)
+                            }
+                            detail?.let { d ->
+                                if (d.apps.any { it.key == WatchApp.VodUltra.key } && d.services.isNotEmpty()) {
+                                    Text(
+                                        "VOD Ultra has it from " + d.services.joinToString(", ") { Services.name(it) },
+                                        style = EmberType.bodySm, color = Ember.outline,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (seasons.isNotEmpty()) {
+                    item(key = "seasons-label") {
+                        SectionLabel(
+                            "Seasons & episodes · " + episodesSummary(seasons),
+                            icon = Icons.TV, modifier = Modifier.padding(top = 18.dp),
+                        )
+                    }
+                    item(key = "seasons") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                            items(seasons.size) { i ->
+                                val s = seasons[i]
+                                EmberButton(
+                                    seasonName(s.number),
+                                    onClick = { seasonIndex = i },
+                                    kind = if (i == seasonIndex) ButtonKind.Primary else ButtonKind.Secondary,
+                                )
+                            }
+                        }
+                    }
+                    val season = seasons.getOrNull(seasonIndex)
+                    if (season != null) {
+                        item(key = "season-sources-$seasonIndex") {
+                            Text(
+                                plural(season.episodes.size, "episode") + " · on " + season.sources.joinToString(", ", transform = ::sourceName),
+                                style = EmberType.bodySm, color = Ember.outline,
+                            )
+                        }
+                        items(season.episodes, key = { "ep-$seasonIndex-${it.episode}" }) { e ->
+                            // OK opens the show: the apps can't be sent to one episode.
+                            EmberSurface(
+                                onClick = { say(watch(context, card, watchApps(detail).firstOrNull()?.first ?: WatchApp.HeatVod)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                scale = 1.01f,
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("${e.episode}", style = EmberType.titleMd, color = Ember.primary, modifier = Modifier.width(36.dp))
+                                    Text(e.title, style = EmberType.titleMd, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(
+                                        listOfNotNull(e.airDate.ifBlank { null }, e.minutes?.takeIf { it > 0 }?.let { "$it min" }).joinToString(" · "),
+                                        style = EmberType.bodySm, color = Ember.outline,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(Unit) {
+            repeat(20) {
+                if (runCatching { firstButton.requestFocus() }.isSuccess) return@LaunchedEffect
+                kotlinx.coroutines.delay(50)
+            }
+        }
+    }
+
+    if (saving) {
+        SaveDialog(
+            card, lists,
+            onToggle = { list ->
+                val inList = card.key in list.items
+                scope.launch {
+                    runCatching { if (inList) api.removeFromList(list.id, card) else api.addToList(list.id, card) }
+                        .onSuccess { lists = it; onListsChanged(); say(if (inList) "Removed from ${list.name}." else "Added to ${list.name}.") }
+                        .onFailure { say(it.message) }
+                }
+            },
+            onDismiss = { saving = false },
+        )
+    }
+}
+
+/** Tick the lists a title should be in. */
+@Composable
+private fun SaveDialog(card: Card, lists: List<WatchList>, onToggle: (WatchList) -> Unit, onDismiss: () -> Unit) {
+    val first = remember { FocusRequester() }
+    EmberDialog("Save “${card.title}”", onDismiss) {
+        if (lists.isEmpty()) Text("No lists yet: make one on the Watchlists screen.", style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            lists.forEachIndexed { i, list ->
+                val inList = card.key in list.items
+                EmberSurface(
+                    onClick = { onToggle(list) },
+                    modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+                    scale = 1.02f,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                                .background(if (inList) Ember.primary else Ember.surfaceHighest)
+                                .border(2.dp, if (inList) Ember.primary else Ember.outline, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (inList) Text("✓", style = EmberType.labelMd, color = Ember.onPrimary) }
+                        Text(list.name, style = EmberType.titleMd, color = Ember.onSurface, modifier = Modifier.weight(1f))
+                        Text("${list.items.size}", style = EmberType.labelMd, color = Ember.outline)
+                    }
+                }
+            }
+        }
+        EmberButton("Done", onDismiss, kind = ButtonKind.Primary, modifier = if (lists.isEmpty()) Modifier.focusRequester(first) else Modifier)
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
+/** The poster, blurred and faded, behind the page. */
+@Composable
+private fun Backdrop(card: Card) {
+    Box(Modifier.fillMaxSize()) {
+        AsyncImage(
+            model = card.posterAt(342),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+                .alpha(if (Build.VERSION.SDK_INT >= 31) 0.32f else 0.12f)
+                .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(56.dp) else Modifier),
+        )
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ember.surfaceLowest.copy(alpha = 0.5f), Ember.surfaceLowest.copy(alpha = 0.85f), Ember.surfaceLowest))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ember.surfaceLowest))))
+    }
+}
+
+/** "2010 · 2h 28m · English". */
+private fun facts(card: Card): String = listOfNotNull(
+    card.year?.toString(),
+    if (card.isShow) card.seasons?.let { plural(it, "season") } else card.runtime?.let(::runtimeText),
+    card.lang?.let(::languageName),
+).joinToString("  ·  ")
+
+private fun seasonName(n: Int) = if (n == 0) "Specials" else "Season $n"
+
+private fun sourceName(key: String) = if (key == "heatvod") "Heat VOD" else Services.name(key)
+
+private fun episodesSummary(seasons: List<Season>): String =
+    plural(seasons.count { it.number > 0 }, "season") + " · " + plural(seasons.sumOf { it.episodes.size }, "episode")
+
+private fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"

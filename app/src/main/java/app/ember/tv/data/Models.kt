@@ -95,6 +95,22 @@ data class Pairing(
     val interval: Int,
 )
 
+/** A show's seasons and episodes, from every source (GET /api/titles/show/:id/episodes). */
+@Serializable
+data class EpisodesResponse(val seasons: List<Season> = emptyList())
+
+@Serializable
+data class Season(@SerialName("season") val number: Int, val sources: List<String> = emptyList(), val episodes: List<Episode> = emptyList())
+
+@Serializable
+data class Episode(
+    val episode: Int,
+    val title: String,
+    @SerialName("air_date") val airDate: String = "",
+    val image: String = "",
+    val minutes: Int? = null,
+)
+
 /** A title sent from the website's "Play on TV" (GET /api/tv/next). */
 @Serializable
 data class PlayRequest(val id: Int, val app: String, val title: Card)

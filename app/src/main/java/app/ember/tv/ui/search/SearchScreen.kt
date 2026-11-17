@@ -146,10 +146,9 @@ class SearchViewModel(private val api: Api) : ViewModel() {
 
 /** Search the catalog; OK on a result opens options to watch it or save it to a list. */
 @Composable
-fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
+fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Card) -> Unit) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
-    var picked by remember { mutableStateOf<Card?>(null) }
     var picker by remember { mutableStateOf<FilterPicker?>(null) }
     val firstResult = remember { FocusRequester() }
     val firstChip = remember { FocusRequester() }
@@ -187,7 +186,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
-                TitleCard(card, onClick = { picked = card }, modifier = if (i == 0) Modifier.focusRequester(firstResult).focusRequester(contentFocus) else Modifier)
+                TitleCard(card, onClick = { onOpen(card) }, modifier = if (i == 0) Modifier.focusRequester(firstResult).focusRequester(contentFocus) else Modifier)
                 // Near the end of what's loaded: fetch the next page.
                 if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
             }
@@ -198,44 +197,4 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester) {
         FilterPickerDialog(p, state.filters, state.query.isNotBlank(), state.facets, onChange = vm::setFilters, onDismiss = { picker = null })
     }
 
-    picked?.let { card ->
-        TitleOptions(
-            card = card,
-            lists = state.lists,
-            onToggle = { vm.toggle(it, card) },
-            onWatch = { watch(context, card, WatchApp.HeatVod)?.let(vm::say); picked = null },
-            onDismiss = { picked = null },
-        )
-    }
-}
-
-/** Watch a title, or tick the lists it should be in. */
-@Composable
-fun TitleOptions(card: Card, lists: List<WatchList>, onToggle: (WatchList) -> Unit, onWatch: () -> Unit, onDismiss: () -> Unit) {
-    val first = remember { FocusRequester() }
-    EmberDialog(card.title, onDismiss) {
-        Text(metaLine(card), style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
-        EmberButton("Watch on Heat VOD", onWatch, Modifier.focusRequester(first), icon = Icons.PLAY, kind = ButtonKind.Primary)
-        SectionLabel("Save to a list", icon = Icons.SAVE)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            lists.forEach { list ->
-                val inList = card.key in list.items
-                EmberSurface(onClick = { onToggle(list) }, modifier = Modifier.fillMaxWidth(), scale = 1.02f) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (inList) Ember.primary else Ember.surfaceHighest),
-                            contentAlignment = Alignment.Center,
-                        ) { if (inList) Text("✓", style = EmberType.labelMd, color = Ember.onPrimary) }
-                        Text(list.name, style = EmberType.titleMd, color = Ember.onSurface, modifier = Modifier.weight(1f))
-                        Text("${list.items.size}", style = EmberType.labelMd, color = Ember.outline)
-                    }
-                }
-            }
-        }
-    }
-    LaunchedEffect(Unit) { first.requestFocus() }
 }

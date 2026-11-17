@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import app.ember.tv.ui.WatchApp
 import app.ember.tv.ui.watch
 import app.ember.tv.data.Api
+import app.ember.tv.data.Card
+import app.ember.tv.ui.title.TitlePage
 import app.ember.tv.data.Session
 import app.ember.tv.ui.AppShell
 import app.ember.tv.ui.Screen
@@ -68,13 +70,15 @@ private fun SignedIn(app: EmberApp) {
     val contentFocus = remember(screen) { FocusRequester() }
     val watchlists: WatchlistsViewModel = viewModel { WatchlistsViewModel(app.api) }
     val search: SearchViewModel = viewModel { SearchViewModel(app.api) }
+    // The title page (full screen) over whichever screen opened it.
+    var openTitle by remember { mutableStateOf<Card?>(null) }
 
     // BACK from another screen returns Home; from Home it leaves the app.
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
 
     val hints = when (screen) {
-        Screen.Home -> listOf("◀▶▲▼" to "Navigate", "OK" to "Watch or save to a list", "BACK" to "Exit")
-        Screen.Watchlists -> listOf("◀▶▲▼" to "Navigate", "OK" to "Watch / select", "HOLD OK" to "Remove title", "BACK" to "Home")
+        Screen.Home -> listOf("◀▶▲▼" to "Navigate", "OK" to "Open", "BACK" to "Exit")
+        Screen.Watchlists -> listOf("◀▶▲▼" to "Navigate", "OK" to "Open / select", "HOLD OK" to "Remove title", "BACK" to "Home")
         Screen.Settings -> listOf("OK" to "Select", "BACK" to "Home")
     }
 
@@ -94,10 +98,18 @@ private fun SignedIn(app: EmberApp) {
         hints = hints,
     ) {
         when (screen) {
-            Screen.Watchlists -> WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus)
-            Screen.Home -> SearchScreen(search, contentFocus)
+            Screen.Watchlists -> WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
+            Screen.Home -> SearchScreen(search, contentFocus, onOpen = { openTitle = it })
             Screen.Settings -> SettingsScreen(app.session, contentFocus)
         }
+    }
+
+    openTitle?.let { card ->
+        TitlePage(
+            app.api, card,
+            onDismiss = { openTitle = null },
+            onListsChanged = { watchlists.refresh(); search.loadLists() },
+        )
     }
 
     // Play on TV: while Ember is on screen, ask the site every few seconds
@@ -123,6 +135,8 @@ private fun SignedIn(app: EmberApp) {
     // loads, so retry for a few seconds.
     LaunchedEffect(screen) {
         repeat(50) {
+            // A title page opened meanwhile has the focus: leave it there.
+            if (openTitle != null) return@LaunchedEffect
             if (runCatching { contentFocus.requestFocus() }.isSuccess) return@LaunchedEffect
             kotlinx.coroutines.delay(100)
         }

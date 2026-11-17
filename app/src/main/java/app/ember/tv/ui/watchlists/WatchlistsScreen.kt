@@ -95,7 +95,7 @@ private sealed interface Prompt {
 
 /** Watchlists & My Lists: switch lists, see what's in one, and watch from it. */
 @Composable
-fun WatchlistsScreen(vm: WatchlistsViewModel, onAddTitles: () -> Unit, contentFocus: FocusRequester) {
+fun WatchlistsScreen(vm: WatchlistsViewModel, onAddTitles: () -> Unit, contentFocus: FocusRequester, onOpen: (Card) -> Unit) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     var prompt by remember { mutableStateOf<Prompt?>(null) }
@@ -119,6 +119,7 @@ fun WatchlistsScreen(vm: WatchlistsViewModel, onAddTitles: () -> Unit, contentFo
                 onSelectList = vm::select,
                 onFocusTitle = vm::focus,
                 onWatch = { card, app -> watch(context, card, app)?.let(vm::say) },
+                onOpen = onOpen,
                 onPrompt = { prompt = it },
                 onAddTitles = onAddTitles,
             )
@@ -170,6 +171,7 @@ private fun Content(
     onSelectList: (Int) -> Unit,
     onFocusTitle: (Card) -> Unit,
     onWatch: (Card, WatchApp) -> Unit,
+    onOpen: (Card) -> Unit,
     onPrompt: (Prompt) -> Unit,
     onAddTitles: () -> Unit,
 ) {
@@ -207,7 +209,7 @@ private fun Content(
                     onRemove = { onPrompt(Prompt.Remove(spot)) },
                 )
             }
-            TitlesRail(state, onFocusTitle, onWatch = { onWatch(it, WatchApp.HeatVod) }, onRemove = { onPrompt(Prompt.Remove(it)) }, onAddTitles = onAddTitles)
+            TitlesRail(state, onFocusTitle, onWatch = onOpen, onRemove = { onPrompt(Prompt.Remove(it)) }, onAddTitles = onAddTitles)
         }
     }
 }
