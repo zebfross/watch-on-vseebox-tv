@@ -95,6 +95,10 @@ data class Pairing(
     val interval: Int,
 )
 
+/** A title sent from the website's "Play on TV" (GET /api/tv/next). */
+@Serializable
+data class PlayRequest(val id: Int, val app: String, val title: Card)
+
 @Serializable
 data class PairedKey(val token: String, val email: String)
 

@@ -17,7 +17,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import app.ember.tv.ui.WatchApp
+import app.ember.tv.ui.watch
 import app.ember.tv.data.Api
 import app.ember.tv.data.Session
 import app.ember.tv.ui.AppShell
@@ -90,6 +97,24 @@ private fun SignedIn(app: EmberApp) {
             Screen.Watchlists -> WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus)
             Screen.Home -> SearchScreen(search, contentFocus)
             Screen.Settings -> SettingsScreen(app.session, contentFocus)
+        }
+    }
+
+    // Play on TV: while Ember is on screen, ask the site every few seconds
+    // for a title sent from the website, and open it. (Not while another app
+    // is in front: Android doesn't let a background app open things.)
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                runCatching { app.api.nextPlay() }.getOrNull()?.let { p ->
+                    val target = WatchApp.entries.firstOrNull { it.key == p.app } ?: WatchApp.HeatVod
+                    Toast.makeText(context, "Opening \u201c${p.title.title}\u201d in ${target.label}", Toast.LENGTH_LONG).show()
+                    watch(context, p.title, target)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                }
+                kotlinx.coroutines.delay(3_000)
+            }
         }
     }
 

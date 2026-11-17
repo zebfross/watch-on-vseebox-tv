@@ -106,6 +106,26 @@ class Api(private val session: Session) {
         }
     }
 
+    /**
+     * Anything sent to this TV from the website's "Play on TV"? Null when
+     * not (204). Asking also tells the site this TV is on.
+     */
+    suspend fun nextPlay(): PlayRequest? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$base/api/tv/next").get()
+        session.token?.let { req.header("Authorization", "Bearer $it") }
+        http.newCall(req.build()).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            when {
+                res.code == 204 -> null
+                res.isSuccessful -> json.decodeFromString<PlayRequest>(text)
+                else -> {
+                    if (res.code == 401) session.clear()
+                    throw failure(res.code, text)
+                }
+            }
+        }
+    }
+
     suspend fun me(): Me? = get<Me?>("/api/me")
 
     // ---- lists -------------------------------------------------------------
