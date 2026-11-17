@@ -143,11 +143,13 @@ fun FilterPickerDialog(
             "Streaming service", facets.service, filters.services, Services::name,
             onToggle = { s -> onChange(filters.copy(services = toggle(filters.services, s))) },
             onClear = { onChange(filters.copy(services = emptyList())) }, onDismiss = onDismiss,
+            alphabetical = true,
         )
         FilterPicker.Network -> MultiPick(
             "TV network", facets.network, filters.networks, { it },
             onToggle = { n -> onChange(filters.copy(networks = toggle(filters.networks, n))) },
             onClear = { onChange(filters.copy(networks = emptyList())) }, onDismiss = onDismiss,
+            alphabetical = true,
         )
         FilterPicker.Year -> {
             val y = Year.now().value
@@ -209,10 +211,14 @@ private fun MultiPick(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
     extra: @Composable () -> Unit = {},
+    /** The unticked ones A-Z (services, networks) rather than by count. */
+    alphabetical: Boolean = false,
 ) {
     val first = remember { FocusRequester() }
     val counts = facets.associate { it.value to it.count }
-    val options = selected.map { it to (counts[it] ?: 0) } + facets.filter { it.value !in selected }.map { it.value to it.count }
+    val rest = facets.filter { it.value !in selected }.map { it.value to it.count }
+    val options = selected.map { it to (counts[it] ?: 0) } +
+        if (alphabetical) rest.sortedBy { name(it.first).lowercase() } else rest
     EmberDialog(title, onDismiss) {
         extra()
         if (options.isEmpty()) {
