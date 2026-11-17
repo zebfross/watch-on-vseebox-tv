@@ -20,6 +20,8 @@ data class Filters(
     val services: List<String> = emptyList(),
     /** TV networks, TMDB's names ("Showtime"): series that aired on any of them. */
     val networks: List<String> = emptyList(),
+    /** Whole groups of networks ("Streaming", "Korea"): any network in them. */
+    val networkGroups: List<String> = emptyList(),
     val yearMin: Int? = null,
     val yearMax: Int? = null,
     val imdbMin: Double? = null,
@@ -32,7 +34,7 @@ data class Filters(
     /** How many filters are set (not counting the sort). */
     val count: Int
         get() = listOf(
-            type != null, genres.isNotEmpty(), langs.isNotEmpty(), services.isNotEmpty(), networks.isNotEmpty(),
+            type != null, genres.isNotEmpty(), langs.isNotEmpty(), services.isNotEmpty(), networks.isNotEmpty() || networkGroups.isNotEmpty(),
             yearMin != null || yearMax != null, imdbMin != null, rtMin != null, votesMin != null, fourK,
         ).count { it }
 
@@ -45,6 +47,7 @@ data class Filters(
         if (langs.isNotEmpty()) add("lang" to langs.joinToString(","))
         if (services.isNotEmpty()) add("service" to services.joinToString(","))
         if (networks.isNotEmpty()) add("network" to networks.joinToString(","))
+        if (networkGroups.isNotEmpty()) add("network_group" to networkGroups.joinToString(","))
         yearMin?.let { add("year_min" to it.toString()) }
         yearMax?.let { add("year_max" to it.toString()) }
         imdbMin?.let { add("imdb_min" to (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString())) }

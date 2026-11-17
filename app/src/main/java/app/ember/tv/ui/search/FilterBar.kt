@@ -55,7 +55,7 @@ fun FilterBar(filters: Filters, hasQuery: Boolean, firstChip: FocusRequester, on
         add(Triple(FilterPicker.Genres, "Genres", summary(filters.genres) { it }))
         add(Triple(FilterPicker.Language, "Language", summary(filters.langs, ::languageName)))
         add(Triple(FilterPicker.Service, "Service", summary(filters.services, Services::name)))
-        add(Triple(FilterPicker.Network, "Network", summary(filters.networks) { it }))
+        add(Triple(FilterPicker.Network, "Network", summary(filters.networkGroups.map { "$it (all)" } + filters.networks) { it }))
         add(Triple(FilterPicker.Year, "Year", yearLabel(filters.yearMin, filters.yearMax)))
         add(Triple(FilterPicker.Ratings, "Ratings", ratingsLabel(filters)))
     }
@@ -145,12 +145,30 @@ fun FilterPickerDialog(
             onClear = { onChange(filters.copy(services = emptyList())) }, onDismiss = onDismiss,
             alphabetical = true,
         )
-        FilterPicker.Network -> MultiPick(
-            "TV network", facets.network, filters.networks, { it },
-            onToggle = { n -> onChange(filters.copy(networks = toggle(filters.networks, n))) },
-            onClear = { onChange(filters.copy(networks = emptyList())) }, onDismiss = onDismiss,
-            alphabetical = true,
-        )
+        FilterPicker.Network -> {
+            val groupOf = facets.network.associate { it.value to it.group }
+            MultiPick(
+                "TV network", facets.network, filters.networks, { it },
+                onToggle = { n ->
+                    val g = groupOf[n]
+                    if (g != null && g in filters.networkGroups) {
+                        // Unticking one network of a whole group: the rest of it, by name.
+                        val others = facets.network.filter { it.group == g && it.value != n && it.value !in filters.networks }.map { it.value }
+                        onChange(filters.copy(networkGroups = filters.networkGroups - g, networks = filters.networks + others))
+                    } else onChange(filters.copy(networks = toggle(filters.networks, n)))
+                },
+                onClear = { onChange(filters.copy(networks = emptyList(), networkGroups = emptyList())) }, onDismiss = onDismiss,
+                alphabetical = true,
+                selectedGroups = filters.networkGroups,
+                onToggleGroup = { g ->
+                    onChange(
+                        if (g in filters.networkGroups) filters.copy(networkGroups = filters.networkGroups - g)
+                        // Its networks ticked one by one fold into the group.
+                        else filters.copy(networkGroups = filters.networkGroups + g, networks = filters.networks.filter { groupOf[it] != g })
+                    )
+                },
+            )
+        }
         FilterPicker.Year -> {
             val y = Year.now().value
             val ranges = listOf<Pair<Pair<Int?, Int?>, String>>(
@@ -213,6 +231,9 @@ private fun MultiPick(
     extra: @Composable () -> Unit = {},
     /** The unticked ones A-Z (services, networks) rather than by count. */
     alphabetical: Boolean = false,
+    /** Grouped lists (networks): whole groups ticked, and ticking a heading. */
+    selectedGroups: List<String> = emptyList(),
+    onToggleGroup: ((String) -> Unit)? = null,
 ) {
     val first = remember { FocusRequester() }
     val counts = facets.associate { it.value to it.count }
@@ -237,13 +258,23 @@ private fun MultiPick(
                     if (grouped && group != null && value !in selected &&
                         (i == 0 || groupOf[options[i - 1].first] != group || options[i - 1].first in selected)
                     ) {
-                        Text(
+                        if (onToggleGroup != null) {
+                            // The heading ticks the whole group.
+                            CheckRow(
+                                "All of " + group, null, selected = group in selectedGroups,
+                                onClick = { onToggleGroup(group) },
+                                modifier = Modifier.padding(top = if (i == 0) 0.dp else 10.dp)
+                                    .then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+                                heading = true,
+                            )
+                        } else Text(
                             group.uppercase(), style = EmberType.labelSm, color = Ember.primary,
                             modifier = Modifier.padding(start = 6.dp, top = if (i == 0) 0.dp else 10.dp),
                         )
                     }
-                    CheckRow(name(value), count, selected = value in selected, onClick = { onToggle(value) },
-                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier)
+                    val headingTookFocus = i == 0 && onToggleGroup != null && grouped && value !in selected
+                    CheckRow(name(value), count, selected = value in selected || group in selectedGroups, onClick = { onToggle(value) },
+                        modifier = if (i == 0 && !headingTookFocus) Modifier.focusRequester(first) else Modifier)
                 }
             }
         }
@@ -256,7 +287,7 @@ private fun MultiPick(
 }
 
 @Composable
-private fun CheckRow(label: String, count: Int?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun CheckRow(label: String, count: Int?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, heading: Boolean = false) {
     EmberSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), scale = 1.02f) {
         Row(
             Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -268,7 +299,12 @@ private fun CheckRow(label: String, count: Int?, selected: Boolean, onClick: () 
                     .border(2.dp, if (selected) Ember.primary else Ember.outline, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center,
             ) { if (selected) Text("✓", style = EmberType.labelMd, color = Ember.onPrimary) }
-            Text(label, style = EmberType.titleMd, color = Ember.onSurface, modifier = Modifier.weight(1f))
+            Text(
+                if (heading) label.uppercase() else label,
+                style = if (heading) EmberType.labelMd else EmberType.titleMd,
+                color = if (heading) Ember.primary else Ember.onSurface,
+                modifier = Modifier.weight(1f),
+            )
             if (count != null) Text("%,d".format(count), style = EmberType.labelMd, color = Ember.outline)
         }
     }
