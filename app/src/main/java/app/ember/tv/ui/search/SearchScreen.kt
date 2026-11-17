@@ -84,6 +84,12 @@ class SearchViewModel(private val api: Api) : ViewModel() {
         loadLists()
     }
 
+    /** Search again as it is (after signing in or out, which changes results). */
+    fun reload() {
+        run(_state.value.query, immediate = true)
+        loadLists()
+    }
+
     fun loadLists() {
         viewModelScope.launch { runCatching { api.lists() }.onSuccess { l -> _state.update { it.copy(lists = l) } } }
     }

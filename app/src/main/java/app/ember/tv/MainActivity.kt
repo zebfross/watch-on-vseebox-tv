@@ -32,6 +32,7 @@ import app.ember.tv.data.Session
 import app.ember.tv.ui.AppShell
 import app.ember.tv.ui.Screen
 import app.ember.tv.ui.account.SettingsScreen
+import app.ember.tv.ui.account.SignInNeeded
 import app.ember.tv.ui.account.SignInScreen
 import app.ember.tv.ui.search.SearchScreen
 import app.ember.tv.ui.search.SearchViewModel
@@ -56,15 +57,21 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             EmberTheme {
-                val signedIn by app.session.signedIn.collectAsState()
-                if (signedIn) SignedIn(app) else SignInScreen(app.api)
+                Main(app)
             }
         }
     }
 }
 
+/**
+ * The app, signed in or not: browsing needs no account. Signing in comes up
+ * (over everything, BACK to skip it) only for what does: lists, saving, and
+ * Play on TV.
+ */
 @Composable
-private fun SignedIn(app: EmberApp) {
+private fun Main(app: EmberApp) {
+    val signedIn by app.session.signedIn.collectAsState()
+    var signingIn by remember { mutableStateOf(false) }
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     val navFocus = remember { FocusRequester() }
     val contentFocus = remember(screen) { FocusRequester() }
@@ -72,6 +79,16 @@ private fun SignedIn(app: EmberApp) {
     val search: SearchViewModel = viewModel { SearchViewModel(app.api) }
     // The title page (full screen) over whichever screen opened it.
     var openTitle by remember { mutableStateOf<Card?>(null) }
+
+    // Signing in or out changes what's shown: lists, and adult titles in
+    // results (shown signed in only, as on the site).
+    var firstRun by remember { mutableStateOf(true) }
+    LaunchedEffect(signedIn) {
+        if (signedIn) signingIn = false
+        if (firstRun) { firstRun = false; return@LaunchedEffect }
+        search.reload()
+        if (signedIn) watchlists.refresh()
+    }
 
     // BACK from another screen returns Home; from Home it leaves the app.
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
@@ -98,15 +115,21 @@ private fun SignedIn(app: EmberApp) {
         hints = hints,
     ) {
         when (screen) {
-            Screen.Watchlists -> WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
+            Screen.Watchlists -> if (!signedIn) SignInNeeded(
+                "Your lists",
+                "Sign in to keep watchlists, the same ones as on the website.",
+                contentFocus, onSignIn = { signingIn = true },
+            ) else WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
             Screen.Home -> SearchScreen(search, contentFocus, onOpen = { openTitle = it })
-            Screen.Settings -> SettingsScreen(app.session, contentFocus)
+            Screen.Settings -> SettingsScreen(app.session, contentFocus, onSignIn = { signingIn = true })
         }
     }
 
     openTitle?.let { card ->
         TitlePage(
             app.api, card,
+            signedIn = signedIn,
+            onSignIn = { signingIn = true },
             onDismiss = { openTitle = null },
             onListsChanged = { watchlists.refresh(); search.loadLists() },
         )
@@ -117,7 +140,8 @@ private fun SignedIn(app: EmberApp) {
     // is in front: Android doesn't let a background app open things.)
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
+    LaunchedEffect(lifecycle, signedIn) {
+        if (!signedIn) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 runCatching { app.api.nextPlay() }.getOrNull()?.let { p ->
@@ -127,6 +151,15 @@ private fun SignedIn(app: EmberApp) {
                 }
                 kotlinx.coroutines.delay(3_000)
             }
+        }
+    }
+
+    if (signingIn) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { signingIn = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            SignInScreen(app.api, onCancel = { signingIn = false })
         }
     }
 

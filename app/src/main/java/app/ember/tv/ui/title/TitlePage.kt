@@ -80,7 +80,14 @@ import kotlinx.coroutines.launch
  * underneath can show it.
  */
 @Composable
-fun TitlePage(api: Api, card: Card, onDismiss: () -> Unit, onListsChanged: () -> Unit = {}) {
+fun TitlePage(
+    api: Api,
+    card: Card,
+    signedIn: Boolean,
+    onSignIn: () -> Unit,
+    onDismiss: () -> Unit,
+    onListsChanged: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var detail by remember(card.key) { mutableStateOf<TitleDetail?>(null) }
@@ -90,9 +97,12 @@ fun TitlePage(api: Api, card: Card, onDismiss: () -> Unit, onListsChanged: () ->
     var seasonIndex by remember(card.key) { mutableStateOf(0) }
     val firstButton = remember { FocusRequester() }
 
+    // Lists only with an account; again after signing in from Save.
+    LaunchedEffect(card.key, signedIn) {
+        if (signedIn) runCatching { api.lists() }.onSuccess { lists = it } else lists = emptyList()
+    }
     LaunchedEffect(card.key) {
         launch { runCatching { api.detail(card) }.onSuccess { detail = it } }
-        launch { runCatching { api.lists() }.onSuccess { lists = it } }
         if (card.isShow) launch { runCatching { api.episodes(card) }.onSuccess { seasons = it } }
     }
 
@@ -159,7 +169,7 @@ fun TitlePage(api: Api, card: Card, onDismiss: () -> Unit, onListsChanged: () ->
                                 val saved = lists.any { card.key in it.items }
                                 EmberButton(
                                     if (saved) "Saved" else "Save",
-                                    onClick = { saving = true },
+                                    onClick = { if (signedIn) saving = true else onSignIn() },
                                     modifier = if (apps.isEmpty()) Modifier.focusRequester(firstButton) else Modifier,
                                     icon = if (saved) Icons.WATCHLISTS else Icons.SAVE,
                                 )

@@ -110,7 +110,9 @@ private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Uni
                 }
             }
         }
-        if (email != null) {
+        if (email == null) {
+            Text("Not signed in", style = EmberType.labelMd, color = Ember.outline)
+        } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Ember.primary), contentAlignment = Alignment.Center) {
                     Icon(Icons.PERSON, size = 16.dp, tint = Ember.onPrimary)

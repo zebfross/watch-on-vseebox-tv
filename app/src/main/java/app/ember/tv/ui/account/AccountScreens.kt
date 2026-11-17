@@ -57,7 +57,7 @@ private val siteHost: String get() = BuildConfig.API_BASE.substringAfter("://").
  * password with the remote are still there for anyone without a phone handy.
  */
 @Composable
-fun SignInScreen(api: Api) {
+fun SignInScreen(api: Api, onCancel: () -> Unit) {
     var withPassword by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().background(Ember.surfaceLowest)
@@ -65,7 +65,7 @@ fun SignInScreen(api: Api) {
         contentAlignment = Alignment.Center,
     ) {
         if (withPassword) PasswordSignIn(api, onBack = { withPassword = false })
-        else PhoneSignIn(api, onUsePassword = { withPassword = true })
+        else PhoneSignIn(api, onUsePassword = { withPassword = true }, onCancel = onCancel)
     }
 }
 
@@ -84,7 +84,7 @@ private fun Brand() {
 
 /** The QR code and code to type, while asking the site every few seconds. */
 @Composable
-private fun PhoneSignIn(api: Api, onUsePassword: () -> Unit) {
+private fun PhoneSignIn(api: Api, onUsePassword: () -> Unit, onCancel: () -> Unit) {
     var pairing by remember { mutableStateOf<Pairing?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var secondsLeft by remember { mutableStateOf(0) }
@@ -161,10 +161,13 @@ private fun PhoneSignIn(api: Api, onUsePassword: () -> Unit) {
                 style = EmberType.bodySm,
                 color = if (problem != null) Ember.error else Ember.outline,
             )
-            EmberButton(
-                "Use email and password instead", onUsePassword,
-                Modifier.focusRequester(buttonFocus), icon = Icons.PERSON,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EmberButton(
+                    "Use email and password instead", onUsePassword,
+                    Modifier.focusRequester(buttonFocus), icon = Icons.PERSON,
+                )
+                EmberButton("Not now", onCancel)
+            }
         }
     }
     LaunchedEffect(Unit) { runCatching { buttonFocus.requestFocus() } }
@@ -225,23 +228,45 @@ private fun PasswordSignIn(api: Api, onBack: () -> Unit) {
     LaunchedEffect(Unit) { emailFocus.requestFocus() }
 }
 
+/** In place of a screen that needs an account, when signed out. */
 @Composable
-fun SettingsScreen(session: Session, contentFocus: FocusRequester) {
+fun SignInNeeded(title: String, text: String, contentFocus: FocusRequester, onSignIn: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(title, style = EmberType.headlineXl, color = Ember.onSurface)
+        Text(text, style = EmberType.bodyMd, color = Ember.onSurfaceVariant, modifier = Modifier.width(560.dp))
+        EmberButton("Sign in", onSignIn, Modifier.focusRequester(contentFocus), icon = Icons.PERSON, kind = ButtonKind.Primary)
+        Text(
+            "Free. Scan a code with your phone; no typing with the remote.",
+            style = EmberType.bodySm, color = Ember.outline,
+        )
+    }
+}
+
+@Composable
+fun SettingsScreen(session: Session, contentFocus: FocusRequester, onSignIn: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text("Settings", style = EmberType.headlineXl, color = Ember.onSurface)
         Column(
             Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row("Account", session.email ?: "—")
+            Row("Account", session.email ?: "Not signed in")
             Row("Server", siteHost)
             Row("Version", BuildConfig.VERSION_NAME)
         }
-        EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
-        Text(
-            "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
-            style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
-        )
+        if (session.email == null) {
+            EmberButton("Sign in", onSignIn, Modifier.focusRequester(contentFocus), icon = Icons.PERSON, kind = ButtonKind.Primary)
+            Text(
+                "Signing in keeps your watchlists, saves titles from here, and lets you send titles to this TV from the website.",
+                style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
+            )
+        } else {
+            EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
+            Text(
+                "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
+                style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
+            )
+        }
         // TMDB's required attribution: its logo and notice (developer.themoviedb.org/docs/faq).
         Column(Modifier.width(520.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("About the data", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
