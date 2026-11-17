@@ -98,12 +98,15 @@ object WatchLauncher {
         false
     }
 
-    fun openVodUltra(context: Context): Boolean {
+    /** [fresh]: start over at its home screen, not where it was left (the autopilot). */
+    fun openVodUltra(context: Context, fresh: Boolean = false): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(VOD_ULTRA)
             ?: context.packageManager.getLeanbackLaunchIntentForPackage(VOD_ULTRA)
             ?: Intent().setComponent(ComponentName(VOD_ULTRA, "com.google.chuangke.page.SplashActivity"))
         return try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or if (fresh) Intent.FLAG_ACTIVITY_CLEAR_TASK else 0)
+            )
             true
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't open VOD Ultra", e)

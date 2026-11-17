@@ -262,6 +262,7 @@ fun SettingsScreen(session: Session, contentFocus: FocusRequester, onSignIn: () 
             )
         } else {
             PlayOnTvSetting()
+            UltraAutopilotSetting()
             EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
             Text(
                 "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
@@ -334,5 +335,36 @@ private fun PlayOnTvSetting() {
                 style = EmberType.bodySm, color = Ember.outline,
             )
         }
+    }
+}
+
+/** The VOD Ultra autopilot: on or off, with a way to Android's switch for it. */
+@Composable
+private fun UltraAutopilotSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { mutableStateOf(app.ember.tv.launch.UltraAutopilot.isEnabled(context)) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) on = app.ember.tv.launch.UltraAutopilot.isEnabled(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Column(
+        Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("VOD Ultra autopilot · experimental", style = EmberType.titleMd, color = Ember.onSurface)
+        Text(
+            if (on) "On: for VOD Ultra titles, Ember searches VOD Ultra and presses Play for you."
+            else "VOD Ultra can't be opened at a title. With this on, Ember searches it and presses Play for you, as you would with the remote. Turn on \"Ember: VOD Ultra autopilot\" in Accessibility settings.",
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        EmberButton(if (on) "Accessibility settings" else "Turn on in Accessibility settings", {
+            runCatching {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }, icon = Icons.OPEN)
     }
 }
