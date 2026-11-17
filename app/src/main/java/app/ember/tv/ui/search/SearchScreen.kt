@@ -186,7 +186,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
-                TitleCard(card, onClick = { onOpen(card) }, modifier = if (i == 0) Modifier.focusRequester(firstResult).focusRequester(contentFocus) else Modifier)
+                TitleCard(card, onClick = { onOpen(card) }, showRt = state.filters.sort == "rt", modifier = if (i == 0) Modifier.focusRequester(firstResult).focusRequester(contentFocus) else Modifier)
                 // Near the end of what's loaded: fetch the next page.
                 if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
             }

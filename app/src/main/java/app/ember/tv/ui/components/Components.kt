@@ -211,6 +211,8 @@ fun TitleCard(
     badge: String? = null,
     focused: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    /** Show the Rotten Tomatoes score instead of IMDb's (when sorted by it). */
+    showRt: Boolean = false,
 ) {
     EmberSurface(onClick = onClick, onLongClick = onLongClick, modifier = modifier, color = Ember.surfaceContainer, focusedColor = Ember.surfaceHigh, scale = 1.06f) {
         Column {
@@ -255,7 +257,17 @@ fun TitleCard(
                         color = Ember.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    card.imdb?.let {
+                    val rt = card.rt
+                    if (showRt && rt != null) {
+                        Row(
+                            Modifier.padding(start = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(if (rt >= 60) Ember.rtRed else Color(0xFF8DC63F)))
+                            Text("${rt.roundToInt()}%", style = EmberType.labelSm, color = Ember.onSurface, softWrap = false)
+                        }
+                    } else card.imdb?.let {
                         Row(
                             Modifier.padding(start = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
