@@ -1,5 +1,6 @@
 package app.ember.tv.ui.account
 
+import app.ember.tv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -241,6 +242,22 @@ fun SettingsScreen(session: Session, contentFocus: FocusRequester) {
             "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
             style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
         )
+        // TMDB's required attribution: its logo and notice (developer.themoviedb.org/docs/faq).
+        Column(Modifier.width(520.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("About the data", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.tmdb_logo),
+                contentDescription = "TMDB",
+            )
+            Text(
+                "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                style = EmberType.bodySm, color = Ember.outline,
+            )
+            Text(
+                "Ember is an independent project: not affiliated with or endorsed by VseeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
+                style = EmberType.bodySm, color = Ember.outline,
+            )
+        }
     }
 }
 
