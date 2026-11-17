@@ -58,8 +58,8 @@ class PlayListenerService : Service() {
             if (!app.session.signedIn.value) { stopSelf(); return }
             // A dropped connection or a box waking up: just ask again next time.
             runCatching { app.api.nextPlay() }
-                .onSuccess { p -> if (p != null) open(p) }
-                .onFailure { Log.d(TAG, "next play: ${it.message}") }
+                .onSuccess { p -> lastReached.value = System.currentTimeMillis(); lastProblem.value = null; if (p != null) open(p) }
+                .onFailure { Log.d(TAG, "next play: ${it.message}"); lastProblem.value = it.message ?: "No connection." }
             delay(POLL_MS)
         }
     }
@@ -98,6 +98,13 @@ class PlayListenerService : Service() {
         private const val CHANNEL = "play_on_tv"
         private const val NOTIFICATION_ID = 1
         private const val POLL_MS = 3_000L
+
+        /** When the site last answered (ms), and what went wrong since, for Settings. */
+        val lastReached = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+        val lastProblem = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+        /** This TV's name on the website's Play on TV list: Ember TV (model). */
+        val tvName: String get() = Build.MODEL
 
         fun start(context: Context) {
             runCatching {

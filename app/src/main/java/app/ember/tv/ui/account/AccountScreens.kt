@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -297,38 +298,57 @@ private fun Row(label: String, value: String) {
 }
 
 /**
- * Play on TV over other apps: needs Android's "Display over other apps" for
- * Ember. Shows whether it's on, with a button to Android's screen for it.
+ * Play on TV: how to use it, this TV's name on the website, whether the site
+ * can reach it right now, and "Display over other apps" when it's missing
+ * (needed to open titles while another app is on screen).
  */
 @Composable
 private fun PlayOnTvSetting() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var allowed by remember { mutableStateOf(app.ember.tv.launch.PlayListenerService.canOpenFromBackground(context)) }
+    val listener = app.ember.tv.launch.PlayListenerService
+    var allowed by remember { mutableStateOf(listener.canOpenFromBackground(context)) }
     var noScreen by remember { mutableStateOf(false) }
     // Coming back from Android's settings screen: check again.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                allowed = app.ember.tv.launch.PlayListenerService.canOpenFromBackground(context)
-            }
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = listener.canOpenFromBackground(context)
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    val reached by listener.lastReached.collectAsState()
+    val problem by listener.lastProblem.collectAsState()
+    // Re-read the clock now and then, so "connected" turns to "not reached" if the site stops answering.
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(2_000); now = System.currentTimeMillis() } }
+    val connected = reached != null && now - reached!! < 15_000 && problem == null
+
     Column(
         Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Play on TV", style = EmberType.titleMd, color = Ember.onSurface)
         Text(
-            if (allowed) "Titles you send from the website open here even while another app is on screen."
-            else "Titles you send from the website open here while Ember is on screen. Allow Ember to display over other apps to have them open any time.",
+            "On $siteHost, open any title and choose Play on TV. It starts here.",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
+        Row("This TV", listener.tvName)
+        Row(
+            "Status",
+            when {
+                connected -> "Ready"
+                reached == null && problem == null -> "Connecting…"
+                else -> "Can't reach $siteHost"
+            },
+        )
         if (!allowed) {
+            Text(
+                "Titles open here only while Ember is on screen. To have them open any time, allow Ember to display over other apps.",
+                style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+            )
             EmberButton("Allow over other apps", {
-                noScreen = !app.ember.tv.launch.PlayListenerService.askToOpenFromBackground(context)
+                noScreen = !listener.askToOpenFromBackground(context)
             }, icon = Icons.OPEN)
             if (noScreen) Text(
                 "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Display over other apps → Ember.",
