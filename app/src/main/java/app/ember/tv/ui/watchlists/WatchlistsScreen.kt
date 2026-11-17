@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -348,6 +351,7 @@ private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (Wat
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TitlesRail(
     state: WatchlistsState,
@@ -370,22 +374,53 @@ private fun TitlesRail(
             }
             return@Column
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 7.dp, horizontal = 4.dp)) {
-            itemsIndexed(state.titles, key = { _, c -> c.key }) { i, card ->
-                var focused by remember { mutableStateOf(false) }
-                TitleCard(
-                    card = card,
-                    badge = "#${i + 1}",
-                    focused = focused,
-                    onClick = { onWatch(card) },
-                    onLongClick = { onRemove(card) },
-                    modifier = Modifier.width(102.dp).onFocusChanged {
-                        focused = it.isFocused
-                        if (it.isFocused) onFocus(card)
-                    },
-                )
+        // A grid: as many columns as fit, wrapping onto new rows (it was one
+        // long row to scroll through). Plain rows, not a lazy grid: the page
+        // itself scrolls, and lists are small. Up/Down move between rows; the
+        // page scrolls to keep the focused card in view.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 7.dp, horizontal = 4.dp)) {
+            val cardWidth = 102.dp
+            val gap = 14.dp
+            val columns = maxOf(1, ((maxWidth + gap) / (cardWidth + gap)).toInt())
+            // The titles, then the "Add title" card in the next free cell.
+            val cells: List<Card?> = state.titles + listOf(null)
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                cells.chunked(columns).forEachIndexed { row, rowCells ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        rowCells.forEachIndexed { col, card ->
+                            if (card == null) {
+                                AddTitleCard(onAddTitles, empty = state.titles.isEmpty())
+                            } else {
+                                val i = row * columns + col
+                                key(card.key) {
+                                    var focused by remember { mutableStateOf(false) }
+                                    // Rows below the screen: scroll the focused card into
+                                    // view (after a frame, once the spotlight has updated).
+                                    val bring = remember { BringIntoViewRequester() }
+                                    val scope = rememberCoroutineScope()
+                                    TitleCard(
+                                        card = card,
+                                        badge = "#${i + 1}",
+                                        focused = focused,
+                                        onClick = { onWatch(card) },
+                                        onLongClick = { onRemove(card) },
+                                        modifier = Modifier
+                                            .width(cardWidth)
+                                            .bringIntoViewRequester(bring)
+                                            .onFocusChanged {
+                                                focused = it.isFocused
+                                                if (it.isFocused) {
+                                                    onFocus(card)
+                                                    if (row > 0) scope.launch { withFrameNanos { }; bring.bringIntoView() }
+                                                }
+                                            },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            item { AddTitleCard(onAddTitles, empty = state.titles.isEmpty()) }
         }
     }
 }
