@@ -73,7 +73,7 @@ object Services {
         "netflix" to "Netflix", "prime-video" to "Prime Video", "max" to "Max",
         "disney-plus" to "Disney+", "hulu" to "Hulu", "apple-tv-plus" to "Apple TV+",
         "paramount-plus" to "Paramount+", "peacock" to "Peacock", "discovery-plus" to "Discovery+",
-        "starz" to "Starz", "bet-plus" to "BET+", "the-cw" to "The CW", "viki" to "Viki",
+        "starz" to "Starz", "hallmark" to "Hallmark", "bet-plus" to "BET+", "the-cw" to "The CW", "viki" to "Viki",
         "movies-anywhere" to "Movies Anywhere", "directv" to "DirecTV", "fubo" to "Fubo",
         "pluto-tv" to "Pluto TV", "roku" to "The Roku Channel", "plex" to "Plex",
         "free-channels" to "Free channels", "free-movies" to "Free movies",
