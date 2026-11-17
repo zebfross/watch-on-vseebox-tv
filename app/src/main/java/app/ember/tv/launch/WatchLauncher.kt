@@ -55,6 +55,23 @@ object WatchLauncher {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+    /**
+     * Heat VOD's player, for a movie: it looks the stream up from the content
+     * id itself (PlayActivity: `load_datas`, the same Movie parcel). Shows
+     * still go to the title page: playing one needs the episode list the
+     * title page builds.
+     */
+    internal fun heatVodPlayer(id: String, title: String, year: Int) = Intent().apply {
+        component = ComponentName(HEAT_VOD, "com.chuangkevideo.PlayActivity")
+        putExtra("load_datas", Movie().apply {
+            contentId = id
+            titleEn = title
+            type = 0
+            releaseYear = year
+        })
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
     internal fun heatVodDetail(id: String, title: String, show: Boolean, year: Int) = Intent().apply {
         component = ComponentName(HEAT_VOD, "com.chuangkevideo.DetailActivity")
         putExtra("load_datas", Movie().apply {

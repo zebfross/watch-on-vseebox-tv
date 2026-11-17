@@ -8,7 +8,7 @@ import android.util.Log
 
 /**
  * Opens a title in Heat VOD: starts Heat VOD's splash (which signs it in),
- * then its title page a few seconds later.
+ * then a few seconds later its player (a movie) or title page (a show).
  *
  * Why a separate, invisible activity: by the time the title page opens, Heat
  * VOD is in front and Ember is in the background, and Android 10+ blocks
@@ -26,7 +26,11 @@ class HeatVodLaunchActivity : Activity() {
         val id = intent.getStringExtra(EXTRA_ID)
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         if (id == null) { finish(); return }
-        val detail = WatchLauncher.heatVodDetail(id, title, intent.getBooleanExtra(EXTRA_SHOW, false), intent.getIntExtra(EXTRA_YEAR, 0))
+        val show = intent.getBooleanExtra(EXTRA_SHOW, false)
+        val year = intent.getIntExtra(EXTRA_YEAR, 0)
+        val detail = WatchLauncher.heatVodDetail(id, title, show, year)
+        // A movie starts playing; a show opens on its page (episodes).
+        val first = if (show) detail else WatchLauncher.heatVodPlayer(id, title, year)
         try {
             startActivity(WatchLauncher.heatVodSplash())
         } catch (e: Exception) {
@@ -36,10 +40,15 @@ class HeatVodLaunchActivity : Activity() {
         }
         handler.postDelayed({
             try {
-                startActivity(detail)
+                startActivity(first)
             } catch (e: Exception) {
-                Log.w(TAG, "Heat VOD title page refused; searching instead", e)
-                WatchLauncher.searchInHeatVod(this, title)
+                Log.w(TAG, "Heat VOD refused ${first.component?.shortClassName}; trying its title page", e)
+                try {
+                    startActivity(detail)
+                } catch (e2: Exception) {
+                    Log.w(TAG, "Heat VOD title page refused; searching instead", e2)
+                    WatchLauncher.searchInHeatVod(this, title)
+                }
             }
             finish()
         }, WatchLauncher.SPLASH_WAIT_MS)
