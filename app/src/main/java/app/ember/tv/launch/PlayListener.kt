@@ -1,0 +1,140 @@
+package app.ember.tv.launch
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import app.ember.tv.EmberApp
+import app.ember.tv.R
+import app.ember.tv.data.PlayRequest
+import app.ember.tv.ui.WatchApp
+import app.ember.tv.ui.watch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Play on TV: while signed in, asks the site every few seconds for a title
+ * sent from the website (server/tv_play.gleam) and opens it, whatever is on
+ * screen. A foreground service, so Android keeps it running with Ember
+ * closed; started when Ember opens and when the box boots.
+ *
+ * Opening another app from the background needs "Display over other apps"
+ * ([canOpenFromBackground]); without it, titles still open while Ember is
+ * on screen.
+ */
+class PlayListenerService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var loop: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        goForeground()
+        if (loop?.isActive != true) loop = scope.launch { listen() }
+        return START_STICKY
+    }
+
+    private suspend fun listen() {
+        val app = application as EmberApp
+        while (scope.isActive) {
+            if (!app.session.signedIn.value) { stopSelf(); return }
+            // A dropped connection or a box waking up: just ask again next time.
+            runCatching { app.api.nextPlay() }
+                .onSuccess { p -> if (p != null) open(p) }
+                .onFailure { Log.d(TAG, "next play: ${it.message}") }
+            delay(POLL_MS)
+        }
+    }
+
+    private fun open(p: PlayRequest) {
+        val target = WatchApp.entries.firstOrNull { it.key == p.app } ?: WatchApp.HeatVod
+        Toast.makeText(this, "Opening “${p.title.title}” in ${target.label}", Toast.LENGTH_LONG).show()
+        watch(this, p.title, target)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun goForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Play on TV", NotificationManager.IMPORTANCE_MIN))
+        }
+        val notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.icon)
+            .setContentTitle("Ember")
+            .setContentText("Ready for titles sent from the website")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .build()
+        ServiceCompat.startForeground(
+            this, NOTIFICATION_ID, notification,
+            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+        )
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "Ember"
+        private const val CHANNEL = "play_on_tv"
+        private const val NOTIFICATION_ID = 1
+        private const val POLL_MS = 3_000L
+
+        fun start(context: Context) {
+            runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, PlayListenerService::class.java))
+            }.onFailure { Log.w(TAG, "Couldn't start Play on TV", it) }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, PlayListenerService::class.java))
+        }
+
+        /** Whether titles can open while another app is on screen. */
+        fun canOpenFromBackground(context: Context): Boolean =
+            Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
+
+        /**
+         * Android's "Display over other apps" screen for Ember. False if this
+         * box doesn't have one (some TV builds hide it).
+         */
+        fun askToOpenFromBackground(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < 23) return true
+            val attempts = listOf(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            )
+            return attempts.any { intent ->
+                runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            }
+        }
+    }
+}
+
+/** After the box restarts: listen again without opening Ember. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val app = context.applicationContext as EmberApp
+        if (app.session.signedIn.value) PlayListenerService.start(context)
+    }
+}

@@ -40,6 +40,8 @@ object WatchLauncher {
         if (!isInstalled(context, HEAT_VOD)) return false
         context.startActivity(
             Intent(context, HeatVodLaunchActivity::class.java)
+                // Also from the Play on TV service, which has no task of its own.
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(HeatVodLaunchActivity.EXTRA_ID, card.contentId)
                 .putExtra(HeatVodLaunchActivity.EXTRA_TITLE, card.title)
                 .putExtra(HeatVodLaunchActivity.EXTRA_SHOW, card.isShow)

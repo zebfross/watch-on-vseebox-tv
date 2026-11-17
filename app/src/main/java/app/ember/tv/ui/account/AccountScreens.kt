@@ -261,6 +261,7 @@ fun SettingsScreen(session: Session, contentFocus: FocusRequester, onSignIn: () 
                 style = EmberType.bodySm, color = Ember.outline, modifier = Modifier.width(520.dp),
             )
         } else {
+            PlayOnTvSetting()
             EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
             Text(
                 "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
@@ -291,5 +292,47 @@ private fun Row(label: String, value: String) {
     androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
         Text(value, style = EmberType.titleMd, color = Ember.onSurface)
+    }
+}
+
+/**
+ * Play on TV over other apps: needs Android's "Display over other apps" for
+ * Ember. Shows whether it's on, with a button to Android's screen for it.
+ */
+@Composable
+private fun PlayOnTvSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var allowed by remember { mutableStateOf(app.ember.tv.launch.PlayListenerService.canOpenFromBackground(context)) }
+    var noScreen by remember { mutableStateOf(false) }
+    // Coming back from Android's settings screen: check again.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                allowed = app.ember.tv.launch.PlayListenerService.canOpenFromBackground(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Column(
+        Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Play on TV", style = EmberType.titleMd, color = Ember.onSurface)
+        Text(
+            if (allowed) "Titles you send from the website open here even while another app is on screen."
+            else "Titles you send from the website open here while Ember is on screen. Allow Ember to display over other apps to have them open any time.",
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        if (!allowed) {
+            EmberButton("Allow over other apps", {
+                noScreen = !app.ember.tv.launch.PlayListenerService.askToOpenFromBackground(context)
+            }, icon = Icons.OPEN)
+            if (noScreen) Text(
+                "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Display over other apps → Ember.",
+                style = EmberType.bodySm, color = Ember.outline,
+            )
+        }
     }
 }

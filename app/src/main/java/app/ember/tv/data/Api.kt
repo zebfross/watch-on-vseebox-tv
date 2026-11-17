@@ -119,7 +119,7 @@ class Api(private val session: Session) {
                 res.code == 204 -> null
                 res.isSuccessful -> json.decodeFromString<PlayRequest>(text)
                 else -> {
-                    if (res.code == 401) session.clear()
+                    if (res.code == 401) signOutIfKeyGone(res.request.url.encodedPath, text)
                     throw failure(res.code, text)
                 }
             }
@@ -175,11 +175,26 @@ class Api(private val session: Session) {
         http.newCall(builder.build()).execute().use { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) {
-                if (res.code == 401) session.clear()
+                if (res.code == 401) signOutIfKeyGone(res.request.url.encodedPath, text)
                 throw failure(res.code, text)
             }
             json.decodeFromString<T>(text)
         }
+    }
+
+    /**
+     * A 401 with our key: forget the key only if the server confirms it's
+     * gone (deleted on the site, or replaced by signing in again). A 401 for
+     * any other reason must not sign the TV out.
+     */
+    private fun signOutIfKeyGone(path: String, text: String) {
+        val token = session.token ?: return
+        android.util.Log.w("Ember", "401 from $path: $text")
+        val gone = runCatching {
+            http.newCall(Request.Builder().url("$base/api/me").header("Authorization", "Bearer $token").get().build())
+                .execute().use { res -> res.isSuccessful && res.body?.string()?.trim() == "null" }
+        }.getOrDefault(false)
+        if (gone && session.token == token) session.clear()
     }
 
     private fun body(text: String): RequestBody = text.toRequestBody(jsonType)
