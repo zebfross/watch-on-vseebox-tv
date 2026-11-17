@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,6 +80,7 @@ import kotlinx.coroutines.launch
  * [onListsChanged]: after saving to or removing from a list, so the screen
  * underneath can show it.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TitlePage(
     api: Api,
@@ -96,6 +98,11 @@ fun TitlePage(
     var saving by remember { mutableStateOf(false) }
     var seasonIndex by remember(card.key) { mutableStateOf(0) }
     val firstButton = remember { FocusRequester() }
+    // Down from the last focusable thing must stop there: in this lazy list,
+    // a Down with nothing below spun Ember into "isn't responding" (the list
+    // kept looking further down while the focused button animated).
+    val stopDown = Modifier.focusProperties { down = FocusRequester.Cancel }
+    val endOfPage = if (seasons.isEmpty()) stopDown else Modifier
 
     // Lists only with an account; again after signing in from Save.
     LaunchedEffect(card.key, signedIn) {
@@ -163,7 +170,7 @@ fun TitlePage(
                                         // "Watch on" only when there's one: two long buttons and Save don't fit.
                                         label = (if (apps.size == 1) "Watch on " else "") + app.label + (quality?.let { " · $it" } ?: ""),
                                         onClick = { say(watch(context, card, app)) },
-                                        modifier = if (i == 0) Modifier.focusRequester(firstButton) else Modifier,
+                                        modifier = (if (i == 0) Modifier.focusRequester(firstButton) else Modifier).then(endOfPage),
                                         icon = if (i == 0) Icons.PLAY else Icons.OPEN,
                                         kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,
                                         large = i == 0 && apps.size == 1,
@@ -173,7 +180,7 @@ fun TitlePage(
                                 EmberButton(
                                     if (saved) "Saved" else "Save",
                                     onClick = { if (signedIn) saving = true else onSignIn() },
-                                    modifier = if (apps.isEmpty()) Modifier.focusRequester(firstButton) else Modifier,
+                                    modifier = (if (apps.isEmpty()) Modifier.focusRequester(firstButton) else Modifier).then(endOfPage),
                                     icon = if (saved) Icons.WATCHLISTS else Icons.SAVE,
                                 )
                             }
@@ -220,10 +227,11 @@ fun TitlePage(
                             )
                         }
                         items(season.episodes, key = { "ep-$seasonIndex-${it.episode}" }) { e ->
+                            val last = e == season.episodes.last()
                             // OK opens the show: the apps can't be sent to one episode.
                             EmberSurface(
                                 onClick = { say(watch(context, card, watchApps(detail).firstOrNull()?.first ?: WatchApp.HeatVod)) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().then(if (last) stopDown else Modifier),
                                 scale = 1.01f,
                             ) {
                                 Row(
