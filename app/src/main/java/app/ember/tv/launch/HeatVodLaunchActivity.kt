@@ -8,7 +8,15 @@ import android.util.Log
 
 /**
  * Opens a title in Heat VOD: starts Heat VOD's splash (which signs it in),
- * then a few seconds later its player (a movie) or title page (a show).
+ * then, once Heat VOD is ready, its player (a movie) or title page (a show).
+ *
+ * When is it ready? Heat VOD quits when it leaves the screen, and its pages
+ * only load once its splash has signed it in and handed over to its home
+ * screen (about 2 s on a vSeeBox); one opened before that is replaced by the
+ * home screen. With Ember's accessibility service on (the VOD Ultra
+ * autopilot), we know: if Heat VOD is already on screen, the title opens at
+ * once, no splash; otherwise as soon as its home screen appears. Without it,
+ * after a fixed [WatchLauncher.SPLASH_WAIT_MS].
  *
  * Why a separate, invisible activity: by the time the title page opens, Heat
  * VOD is in front and Ember is in the background, and Android 10+ blocks
@@ -31,6 +39,12 @@ class HeatVodLaunchActivity : Activity() {
         val detail = WatchLauncher.heatVodDetail(id, title, show, year)
         // A movie starts playing; a show opens on its page (episodes).
         val first = if (show) detail else WatchLauncher.heatVodPlayer(id, title, year)
+        val inFront = UltraAutopilot.heatVodInFront()
+        if (inFront == true) {
+            Log.i(TAG, "Heat VOD is on screen: opening the title directly")
+            open(first, detail, title)
+            return
+        }
         try {
             startActivity(WatchLauncher.heatVodSplash())
         } catch (e: Exception) {
@@ -38,20 +52,42 @@ class HeatVodLaunchActivity : Activity() {
             finish()
             return
         }
-        handler.postDelayed({
+        if (inFront == null) {
+            handler.postDelayed({ open(first, detail, title) }, WatchLauncher.SPLASH_WAIT_MS)
+        } else {
+            // As soon as Heat VOD's home screen shows; or, if we never see
+            // it, while Android still lets us (about 10 s from our start).
+            UltraAutopilot.onHeatVodHome = { handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS) }
+            handler.postDelayed({ open(first, detail, title) }, WATCHED_MAX_WAIT_MS)
+        }
+    }
+
+    private var opened = false
+
+    /** Opens [first] (once), falling back to the title page, then search. */
+    private fun open(first: android.content.Intent, detail: android.content.Intent, title: String) {
+        if (opened) return
+        opened = true
+        UltraAutopilot.onHeatVodHome = null
+        handler.removeCallbacksAndMessages(null)
+        try {
+            startActivity(first)
+        } catch (e: Exception) {
+            Log.w(TAG, "Heat VOD refused ${first.component?.shortClassName}; trying its title page", e)
             try {
-                startActivity(first)
-            } catch (e: Exception) {
-                Log.w(TAG, "Heat VOD refused ${first.component?.shortClassName}; trying its title page", e)
-                try {
-                    startActivity(detail)
-                } catch (e2: Exception) {
-                    Log.w(TAG, "Heat VOD title page refused; searching instead", e2)
-                    WatchLauncher.searchInHeatVod(this, title)
-                }
+                startActivity(detail)
+            } catch (e2: Exception) {
+                Log.w(TAG, "Heat VOD title page refused; searching instead", e2)
+                WatchLauncher.searchInHeatVod(this, title)
             }
-            finish()
-        }, WatchLauncher.SPLASH_WAIT_MS)
+        }
+        finish()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        if (!opened) UltraAutopilot.onHeatVodHome = null
+        super.onDestroy()
     }
 
     companion object {
@@ -59,6 +95,10 @@ class HeatVodLaunchActivity : Activity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_SHOW = "show"
         const val EXTRA_YEAR = "year"
+        /** After Heat VOD's home screen appears: let it settle. */
+        private const val READY_DELAY_MS = 400L
+        /** Watching for it, the longest we wait (within Android's ~10 s). */
+        private const val WATCHED_MAX_WAIT_MS = 8_000L
         private const val TAG = "Ember"
     }
 }

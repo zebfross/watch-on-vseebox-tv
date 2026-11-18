@@ -21,7 +21,10 @@ import com.chuangkevideo.bean.Movie
 object WatchLauncher {
     const val HEAT_VOD = "com.google.heatvod"
     const val VOD_ULTRA = "com.google.heatvodultra"
-    private const val SPLASH_TO_DETAIL_MS = 7_000L
+    // Without the accessibility service to tell us when Heat VOD is ready:
+    // its splash takes about 2 s on a vSeeBox; this leaves room for slower
+    // connections. (It was 7 s.)
+    private const val SPLASH_TO_DETAIL_MS = 4_500L
     private const val TAG = "Ember"
 
     fun isInstalled(context: Context, pkg: String): Boolean = try {
