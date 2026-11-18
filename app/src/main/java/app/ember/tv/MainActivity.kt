@@ -2,6 +2,8 @@ package app.ember.tv
 
 import android.app.Application
 import android.os.Bundle
+import app.ember.tv.crash.CrashReporter
+import kotlinx.coroutines.launch
 import app.ember.tv.update.UpdatePrompt
 import app.ember.tv.update.Updater
 import androidx.activity.ComponentActivity
@@ -40,6 +42,15 @@ import app.ember.tv.ui.watchlists.WatchlistsViewModel
 class EmberApp : Application() {
     val session by lazy { Session(this) }
     val api by lazy { Api(session) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Crash reports (crash/CrashReporter.kt): saved when Ember crashes,
+        // sent the next time it starts (the app, or the Play on TV service).
+        CrashReporter.install(this)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+            .launch { CrashReporter.sendPending(this@EmberApp) }
+    }
 }
 
 class MainActivity : ComponentActivity() {

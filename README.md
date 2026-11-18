@@ -58,3 +58,21 @@ phone image (`Ember_TV_Test`) works for layout and D-pad testing:
     adb -s emulator-5560 install -r app/build/outputs/apk/debug/app-debug.apk
     adb -s emulator-5560 shell input keyevent KEYCODE_DPAD_DOWN   # drive it with the remote keys
     adb -s emulator-5560 exec-out screencap -p > shot.png
+
+## Crashes
+
+Ember saves a crash report when it crashes (`crash/CrashReporter.kt`) and
+sends it to `POST /api/app/crash` the next time it starts. The admins read
+them at `/admin/crashes`, grouped by what crashed (`server/crashes.gleam`).
+
+Release builds are shrunk by R8, so traces name classes like `Y.o.a`.
+`scripts/release_ember.py` keeps each release's mapping
+(`data/app/mappings/ember-<code>-sideload.txt`, and on the droplet); decode a
+trace with it:
+
+    scripts/decode_crash.py 3 < trace.txt
+    scripts/decode_crash.py --mapping app/build/outputs/mapping/sideloadRelease/mapping.txt < trace.txt   # your own build
+
+For the Play build, upload its mapping in Play Console too
+(`app/build/outputs/mapping/playRelease/mapping.txt`).
+
