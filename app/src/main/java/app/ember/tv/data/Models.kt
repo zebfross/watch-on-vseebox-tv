@@ -117,11 +117,20 @@ data class Episode(
     @SerialName("air_date") val airDate: String = "",
     val image: String = "",
     val minutes: Int? = null,
+    /** Heat VOD's id for the episode, or "": its player starts an episode by it. */
+    @SerialName("heat_id") val heatId: String = "",
 )
 
-/** A title sent from the website's "Play on TV" (GET /api/tv/next). */
+/** A title sent from the website's "Play on TV" (GET /api/tv/next); with
+ *  [season] and [episode], one episode of a show (Heat VOD). */
 @Serializable
-data class PlayRequest(val id: Int, val app: String, val title: Card)
+data class PlayRequest(
+    val id: Int,
+    val app: String,
+    val title: Card,
+    val season: Int? = null,
+    val episode: Int? = null,
+)
 
 @Serializable
 data class PairedKey(val token: String, val email: String)

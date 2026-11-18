@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
 import app.ember.tv.data.Card
+import app.ember.tv.data.Episode
+import app.ember.tv.data.Season
 import com.chuangkevideo.bean.Movie
 
 /**
@@ -18,6 +20,38 @@ import com.chuangkevideo.bean.Movie
  *
  * VOD Ultra exports only its splash screen, so we can just open the app.
  */
+/**
+ * One episode for Heat VOD's player: the season's episodes Heat VOD can play
+ * (their ids and titles, in order) and which of them to start, as Heat VOD's
+ * own title page sends them, so the player goes on to the next episode.
+ */
+data class EpisodeLaunch(
+    val season: Int,
+    val episode: Int,
+    val index: Int,
+    val ids: ArrayList<String>,
+    val titles: ArrayList<String>,
+) {
+    companion object {
+        /** Null when Heat VOD's id for it isn't known (captured nightly). */
+        fun of(season: Season, e: Episode): EpisodeLaunch? {
+            val playable = season.episodes.filter { it.heatId.isNotBlank() }
+            val i = playable.indexOfFirst { it.episode == e.episode }
+            if (i < 0) return null
+            return EpisodeLaunch(
+                season.number, e.episode, i,
+                ArrayList(playable.map { it.heatId }),
+                ArrayList(playable.map { "${it.episode}. ${it.title}" }),
+            )
+        }
+
+        fun of(seasons: List<Season>, season: Int, episode: Int): EpisodeLaunch? {
+            val s = seasons.firstOrNull { it.number == season } ?: return null
+            return s.episodes.firstOrNull { it.episode == episode }?.let { of(s, it) }
+        }
+    }
+}
+
 object WatchLauncher {
     const val HEAT_VOD = "com.google.heatvod"
     const val VOD_ULTRA = "com.google.heatvodultra"
@@ -36,17 +70,23 @@ object WatchLauncher {
      * Returns false if Heat VOD isn't installed. The work happens in
      * [HeatVodLaunchActivity]; see there for why.
      */
-    fun openInHeatVod(context: Context, card: Card): Boolean {
+    fun openInHeatVod(context: Context, card: Card, episode: EpisodeLaunch? = null): Boolean {
         if (!isInstalled(context, HEAT_VOD)) return false
-        context.startActivity(
-            Intent(context, HeatVodLaunchActivity::class.java)
-                // Also from the Play on TV service, which has no task of its own.
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(HeatVodLaunchActivity.EXTRA_ID, card.contentId)
-                .putExtra(HeatVodLaunchActivity.EXTRA_TITLE, card.title)
-                .putExtra(HeatVodLaunchActivity.EXTRA_SHOW, card.isShow)
-                .putExtra(HeatVodLaunchActivity.EXTRA_YEAR, card.year ?: 0)
-        )
+        val intent = Intent(context, HeatVodLaunchActivity::class.java)
+            // Also from the Play on TV service, which has no task of its own.
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(HeatVodLaunchActivity.EXTRA_ID, card.contentId)
+            .putExtra(HeatVodLaunchActivity.EXTRA_TITLE, card.title)
+            .putExtra(HeatVodLaunchActivity.EXTRA_SHOW, card.isShow)
+            .putExtra(HeatVodLaunchActivity.EXTRA_YEAR, card.year ?: 0)
+        if (episode != null) {
+            intent.putExtra(HeatVodLaunchActivity.EXTRA_SEASON, episode.season)
+                .putExtra(HeatVodLaunchActivity.EXTRA_EPISODE, episode.episode)
+                .putExtra(HeatVodLaunchActivity.EXTRA_EP_INDEX, episode.index)
+                .putStringArrayListExtra(HeatVodLaunchActivity.EXTRA_EP_IDS, episode.ids)
+                .putStringArrayListExtra(HeatVodLaunchActivity.EXTRA_EP_TITLES, episode.titles)
+        }
+        context.startActivity(intent)
         return true
     }
 
@@ -69,6 +109,37 @@ object WatchLauncher {
             type = 0
             releaseYear = year
         })
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
+     * Heat VOD's player, for one episode of show [showId]: the episode's own
+     * id in the Movie parcel, plus the season's episode ids and titles and
+     * where this one is in them (PlayActivity: movieContentId, episodeList,
+     * episodeTitleList, episodeIndex), as its title page sends them.
+     */
+    internal fun heatVodEpisode(
+        showId: String,
+        showTitle: String,
+        season: Int,
+        episode: Int,
+        index: Int,
+        ids: ArrayList<String>,
+        titles: ArrayList<String>,
+    ) = Intent().apply {
+        component = ComponentName(HEAT_VOD, "com.chuangkevideo.PlayActivity")
+        putExtra("load_datas", Movie().apply {
+            contentId = ids[index]
+            titleEn = showTitle
+            type = 1
+            seriesId = showId
+            seasonIndex = season
+            episodeIndex = episode
+        })
+        putExtra("movieContentId", showId)
+        putExtra("episodeIndex", index)
+        putStringArrayListExtra("episodeList", ids)
+        putStringArrayListExtra("episodeTitleList", titles)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 

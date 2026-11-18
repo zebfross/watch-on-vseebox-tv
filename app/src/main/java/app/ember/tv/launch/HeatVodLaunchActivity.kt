@@ -29,8 +29,20 @@ class HeatVodLaunchActivity : Activity() {
         val show = intent.getBooleanExtra(EXTRA_SHOW, false)
         val year = intent.getIntExtra(EXTRA_YEAR, 0)
         val detail = WatchLauncher.heatVodDetail(id, title, show, year)
-        // A movie starts playing; a show opens on its page (episodes).
-        val first = if (show) detail else WatchLauncher.heatVodPlayer(id, title, year)
+        val ids = intent.getStringArrayListExtra(EXTRA_EP_IDS)
+        val titles = intent.getStringArrayListExtra(EXTRA_EP_TITLES)
+        val index = intent.getIntExtra(EXTRA_EP_INDEX, -1)
+        // A movie starts playing; so does an episode we were given; a show
+        // otherwise opens on its page (episodes).
+        val first = when {
+            ids != null && titles != null && index in ids.indices && titles.size == ids.size ->
+                WatchLauncher.heatVodEpisode(
+                    id, title, intent.getIntExtra(EXTRA_SEASON, 0), intent.getIntExtra(EXTRA_EPISODE, 0),
+                    index, ids, titles,
+                )
+            show -> detail
+            else -> WatchLauncher.heatVodPlayer(id, title, year)
+        }
         try {
             startActivity(WatchLauncher.heatVodSplash())
         } catch (e: Exception) {
@@ -59,6 +71,11 @@ class HeatVodLaunchActivity : Activity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_SHOW = "show"
         const val EXTRA_YEAR = "year"
+        const val EXTRA_SEASON = "season"
+        const val EXTRA_EPISODE = "episode"
+        const val EXTRA_EP_INDEX = "ep_index"
+        const val EXTRA_EP_IDS = "ep_ids"
+        const val EXTRA_EP_TITLES = "ep_titles"
         private const val TAG = "Ember"
     }
 }

@@ -3,6 +3,7 @@ package app.ember.tv.ui
 import android.content.Context
 import app.ember.tv.data.Card
 import app.ember.tv.data.TitleDetail
+import app.ember.tv.launch.EpisodeLaunch
 import app.ember.tv.launch.UltraAutopilot
 import app.ember.tv.launch.WatchLauncher
 
@@ -23,19 +24,29 @@ fun watchApps(detail: TitleDetail?): List<Pair<WatchApp, String?>> {
     }
 }
 
-/** Opens [card] in [app]. Returns a message to show if it couldn't. */
-fun watch(context: Context, card: Card, app: WatchApp): String? = when (app) {
+/** Opens [card] in [app]; with [episode], starts that episode in Heat VOD;
+ *  with [ultraEpisode] (season to episode), the autopilot finds and plays it
+ *  in VOD Ultra. Returns a message to show, if any. */
+fun watch(
+    context: Context,
+    card: Card,
+    app: WatchApp,
+    episode: EpisodeLaunch? = null,
+    ultraEpisode: Pair<Int, Int>? = null,
+): String? = when (app) {
     WatchApp.HeatVod ->
-        if (WatchLauncher.openInHeatVod(context, card)) null
+        if (WatchLauncher.openInHeatVod(context, card, episode)) null
         else "Heat VOD isn't installed on this box."
     WatchApp.VodUltra -> {
         // With the autopilot on, it searches and presses Play in VOD Ultra.
         val autopilot = UltraAutopilot.isEnabled(context)
-        if (autopilot) UltraAutopilot.request(card.title)
+        if (autopilot) UltraAutopilot.request(card.title, ultraEpisode)
+        val ep = ultraEpisode?.let { " season ${it.first}, episode ${it.second} of" }.orEmpty()
         when {
             !WatchLauncher.openVodUltra(context, fresh = autopilot) -> "VOD Ultra isn't installed on this box."
+            autopilot && ultraEpisode != null -> "VOD Ultra is opening: Ember will find$ep \"${card.title}\" and play it."
             autopilot -> "VOD Ultra is opening: Ember will find \"${card.title}\" and press Play."
-            else -> "VOD Ultra is opening: search for \"${card.title}\" there."
+            else -> "VOD Ultra is opening: search for$ep \"${card.title}\" there."
         }
     }
 }

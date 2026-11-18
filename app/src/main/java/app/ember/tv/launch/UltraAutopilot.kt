@@ -3,6 +3,7 @@ package app.ember.tv.launch
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,7 +22,10 @@ import android.view.accessibility.AccessibilityNodeInfo
  * 2. search: put the title in `tv_activity_vod_search_input` (VOD Ultra
  *    searches as the text changes), then click the first result whose
  *    `movie_name` matches (`movie_item_root_v`);
- * 3. title page: click Play (`play_text_v`).
+ * 3. title page: click Play (`play_text_v`); or, for one episode of a show,
+ *    scroll the seasons (`vgv_episode`: rows headed "Season N (Total …)",
+ *    newest first) to its season, scroll that row (`row_content`) to the
+ *    episode ("3. Title", `tv_item_series_episode`) and click it.
  *
  * It acts only on VOD Ultra's windows and only while a request from Ember is
  * pending (a minute at most); otherwise it does nothing. If VOD Ultra's
@@ -71,6 +75,21 @@ class UltraAutopilot : AccessibilityService() {
         Log.d(TAG, "autopilot: ${p.stage}, window ${root?.packageName}")
         if (root == null || root.packageName?.toString() != WatchLauncher.VOD_ULTRA) return
 
+        // Title page, one episode: find it in the season rows.
+        val ep = p.episode
+        if (ep != null) node(root, "vgv_episode")?.let { seasons ->
+            val pageTitle = node(root, "movie_name")?.text
+            if (p.stage != Stage.Opened && norm(pageTitle) != norm(p.title)) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return
+            }
+            if (episodeStep(root, seasons, p, ep.first, ep.second)) {
+                Log.i(TAG, "autopilot: playing \"${p.title}\" S${ep.first} E${ep.second}")
+                pending = null
+                handler.removeCallbacks(tick)
+            }
+            return
+        }
         // Title page: Play.
         node(root, "play_text_v")?.let { play ->
             // Only this title's page: never press Play on another one.
@@ -114,6 +133,76 @@ class UltraAutopilot : AccessibilityService() {
         }
     }
 
+    /**
+     * One move towards episode [episode] of season [season] on a title page:
+     * scroll the seasons until its row is on screen, then that row until the
+     * episode is, then click it (true). Gives up after [MAX_SCROLLS].
+     */
+    private fun episodeStep(
+        root: AccessibilityNodeInfo,
+        seasons: AccessibilityNodeInfo,
+        p: Pending,
+        season: Int,
+        episode: Int,
+    ): Boolean {
+        if (p.scrolls > MAX_SCROLLS) {
+            Log.i(TAG, "autopilot: couldn't reach S$season E$episode of \"${p.title}\"")
+            pending = null
+            return false
+        }
+        val headers = all(root, "tv_item_detail_row_header").mapNotNull { h ->
+            SEASON.find(h.text?.toString().orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.let { it to h }
+        }
+        if (headers.isEmpty()) return false // still loading
+        val header = headers.firstOrNull { it.first == season }?.second
+        if (header == null) {
+            val shown = headers.map { it.first }
+            // Seasons run newest first, down the page; one between two shown
+            // ones isn't there.
+            val down = season < shown.min()
+            if (!down && season < shown.max()) { give(p, "no season $season"); return false }
+            p.scrolls++
+            if (!seasons.performAction(if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+                give(p, "no season $season")
+            }
+            return false
+        }
+        // Its row: the episode list just below the header.
+        val hb = Rect().also { header.getBoundsInScreen(it) }
+        val row = all(root, "row_content")
+            .map { it to Rect().also { r -> it.getBoundsInScreen(r) } }
+            .filter { it.second.top >= hb.top }
+            .minByOrNull { it.second.top }?.first ?: return false
+        val rb = Rect().also { row.getBoundsInScreen(it) }
+        val eps = all(root, "tv_item_series_episode").mapNotNull { t ->
+            val b = Rect().also { t.getBoundsInScreen(it) }
+            if (b.top < rb.top || b.bottom > rb.bottom + 2) return@mapNotNull null
+            EPISODE.find(t.text?.toString().orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.let { Triple(it, t, b.left) }
+        }.sortedBy { it.third }
+        if (eps.isEmpty()) return false
+        eps.firstOrNull { it.first == episode }?.let { click(it.second); return true }
+        // Which way the row runs (newest first, as a rule).
+        val descending = eps.size < 2 || eps.first().first > eps.last().first
+        val numbers = eps.map { it.first }
+        val forward = if (descending) episode < numbers.min() else episode > numbers.max()
+        val inside = episode > numbers.min() && episode < numbers.max()
+        if (inside) { give(p, "no episode $episode in season $season"); return false }
+        p.scrolls++
+        if (!row.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+            give(p, "no episode $episode in season $season")
+        }
+        return false
+    }
+
+    /** Stops, leaving the person on the title page. */
+    private fun give(p: Pending, why: String) {
+        Log.i(TAG, "autopilot: \"${p.title}\": $why; left on its page")
+        if (pending === p) pending = null
+    }
+
+    private fun all(root: AccessibilityNodeInfo, id: String): List<AccessibilityNodeInfo> =
+        root.findAccessibilityNodeInfosByViewId("${WatchLauncher.VOD_ULTRA}:id/$id").filter { it.isVisibleToUser }
+
     /** The first result titled like [title]: exact first, then starts-with. */
     private fun bestResult(root: AccessibilityNodeInfo, title: String): AccessibilityNodeInfo? {
         val names = root.findAccessibilityNodeInfosByViewId("${WatchLauncher.VOD_ULTRA}:id/movie_name")
@@ -137,13 +226,18 @@ class UltraAutopilot : AccessibilityService() {
 
     private enum class Stage { Waiting, Searched, Opened }
 
-    private class Pending(val title: String, val deadline: Long) {
+    /** [episode]: season and episode number, to play one episode of a show. */
+    private class Pending(val title: String, val deadline: Long, val episode: Pair<Int, Int>? = null) {
         var stage = Stage.Waiting
         var searchedAt = 0L
+        var scrolls = 0
     }
 
     companion object {
         private const val TAG = "Ember"
+        private const val MAX_SCROLLS = 40
+        private val SEASON = Regex("""^\s*Season\s+(\d+)""", RegexOption.IGNORE_CASE)
+        private val EPISODE = Regex("""^\s*(\d+)\s*\.""")
 
         @Volatile private var pending: Pending? = null
         @Volatile private var instance: UltraAutopilot? = null
@@ -155,9 +249,12 @@ class UltraAutopilot : AccessibilityService() {
             return on.split(':').any { it.equals(me, ignoreCase = true) }
         }
 
-        /** Play [title] in VOD Ultra once it's on screen (call, then open VOD Ultra). */
-        fun request(title: String) {
-            pending = Pending(title, SystemClock.elapsedRealtime() + 60_000)
+        /** Play [title] in VOD Ultra once it's on screen (call, then open VOD
+         *  Ultra); with [episode] (season to episode), that episode of it. */
+        fun request(title: String, episode: Pair<Int, Int>? = null) {
+            // An episode can mean scrolling through seasons: more time.
+            val ms = if (episode != null) 90_000 else 60_000
+            pending = Pending(title, SystemClock.elapsedRealtime() + ms, episode)
             instance?.kick()
         }
 
