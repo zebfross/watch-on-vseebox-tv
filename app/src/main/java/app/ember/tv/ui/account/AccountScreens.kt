@@ -248,6 +248,17 @@ fun SignInNeeded(title: String, text: String, contentFocus: FocusRequester, onSi
 
 @Composable
 fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onSignIn: () -> Unit) {
+    // Follow signing in and out: the email alone isn't observed, so without
+    // this the page kept its signed-out state after signing in from here.
+    val signedIn by session.signedIn.collectAsState()
+    val email = if (signedIn) session.email else null
+    // Signing out removes the focused Sign out button: put focus on what
+    // replaced it (Sign in, or Sign out after signing in), not nowhere.
+    var firstState by remember { mutableStateOf(true) }
+    LaunchedEffect(signedIn) {
+        if (firstState) { firstState = false; return@LaunchedEffect }
+        repeat(10) { if (runCatching { contentFocus.requestFocus() }.isSuccess) return@LaunchedEffect; delay(50) }
+    }
     // Two columns, so everything shows without scrolling (a remote can't
     // scroll to what it can't focus): the settings, then Support and About.
     androidx.compose.foundation.layout.Row(
@@ -265,11 +276,11 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row("Account", session.email ?: "Not signed in")
+                Row("Account", email ?: "Not signed in")
                 Row("Server", siteHost)
                 Row("Version", BuildConfig.VERSION_NAME)
             }
-            if (session.email == null) {
+            if (email == null) {
                 EmberButton("Sign in", onSignIn, Modifier.focusRequester(contentFocus), icon = Icons.PERSON, kind = ButtonKind.Primary)
                 Text(
                     "Signing in keeps your watchlists, saves titles from here, and lets you send titles to this TV from the website.",
