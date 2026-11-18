@@ -66,7 +66,7 @@ fun AppShell(
     onNavigate: (Screen) -> Unit,
     navFocus: FocusRequester,
     hints: List<Pair<String, String>>,
-    /** A menu item highlighted (after a short pause): show that screen, focus staying in the menu. */
+    /** A menu item highlighted: show that screen, focus staying in the menu. */
     onPreview: (Screen) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -98,14 +98,12 @@ fun AppShell(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, onPreview: (Screen) -> Unit, navFocus: FocusRequester) {
-    // Highlighting an item shows its screen, after a pause so passing over
-    // Watchlists on the way to Settings doesn't load it. OK or Right enter it.
+    // Highlighting an item shows its screen at once (a pause before it felt
+    // like nothing happened, then a surprise). OK or Right enter it.
     var highlighted by remember { mutableStateOf<Screen?>(null) }
     LaunchedEffect(highlighted) {
         val s = highlighted ?: return@LaunchedEffect
-        if (s == current) return@LaunchedEffect
-        kotlinx.coroutines.delay(250)
-        onPreview(s)
+        if (s != current) onPreview(s)
     }
     Column(
         Modifier.fillMaxHeight().width(196.dp)
