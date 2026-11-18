@@ -36,6 +36,14 @@ class UltraAutopilot : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Heat VOD: only noting when its home screen comes up (its splash
+        // has signed it in), for HeatVodLaunchActivity.
+        if (event?.packageName?.toString() == WatchLauncher.HEAT_VOD) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                event.className?.toString()?.endsWith(".MainActivity") == true
+            ) onHeatVodHome?.invoke()
+            return
+        }
         if (pending == null) return
         // Screens settle over several events: act once they've quietened.
         handler.removeCallbacks(tick)
@@ -147,6 +155,20 @@ class UltraAutopilot : AccessibilityService() {
 
         @Volatile private var pending: Pending? = null
         @Volatile private var instance: UltraAutopilot? = null
+
+        /** Called (main thread) when Heat VOD's home screen appears. */
+        @Volatile var onHeatVodHome: (() -> Unit)? = null
+
+        /**
+         * Whether Heat VOD is on screen now (so it's running and signed in:
+         * it quits when it leaves the screen), or null when the service
+         * isn't on and we can't tell.
+         */
+        fun heatVodInFront(): Boolean? {
+            val service = instance ?: return null
+            val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            return pkg == WatchLauncher.HEAT_VOD
+        }
 
         /** Whether the person has turned the autopilot on in Accessibility settings. */
         fun isEnabled(context: Context): Boolean {
