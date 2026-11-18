@@ -68,6 +68,8 @@ fun AppShell(
     hints: List<Pair<String, String>>,
     /** A menu item highlighted: show that screen, focus staying in the menu. */
     onPreview: (Screen) -> Unit = {},
+    /** The account corner pressed: Settings when signed in, sign-in when not. */
+    onAccount: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -86,7 +88,7 @@ fun AppShell(
             )
     ) {
         Row(Modifier.fillMaxSize()) {
-            Sidebar(current, email, onNavigate, onPreview, navFocus)
+            Sidebar(current, email, onNavigate, onPreview, onAccount, navFocus)
             Column(Modifier.fillMaxHeight().weight(1f)) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 HintBar(hints)
@@ -97,7 +99,7 @@ fun AppShell(
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, onPreview: (Screen) -> Unit, navFocus: FocusRequester) {
+private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, onPreview: (Screen) -> Unit, onAccount: () -> Unit, navFocus: FocusRequester) {
     // Highlighting an item shows its screen at once (a pause before it felt
     // like nothing happened, then a surprise). OK or Right enter it.
     var highlighted by remember { mutableStateOf<Screen?>(null) }
@@ -134,16 +136,41 @@ private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Uni
                 }
             }
         }
-        if (email == null) {
-            Text("Not signed in", style = EmberType.labelMd, color = Ember.outline)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Ember.primary), contentAlignment = Alignment.Center) {
-                    Icon(Icons.PERSON, size = 16.dp, tint = Ember.onPrimary)
+        // The account corner: a button (Down from the last menu item).
+        // Signed in: OK opens Settings; signed out: OK starts signing in.
+        Surface(
+            onClick = onAccount,
+            modifier = Modifier.fillMaxWidth(),
+            shape = ClickableSurfaceDefaults.shape(Rounded),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                focusedContainerColor = Ember.surfaceHigh,
+            ),
+            border = ClickableSurfaceDefaults.border(
+                focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(2.dp, Ember.primary), shape = Rounded),
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (email == null) Ember.surfaceHighest else Ember.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.PERSON, size = 16.dp, tint = if (email == null) Ember.onSurfaceVariant else Ember.onPrimary)
                 }
                 Column {
-                    Text("Signed in", style = EmberType.labelSm, color = Ember.primary)
-                    Text(email, style = EmberType.labelMd, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (email == null) {
+                        Text("Not signed in", style = EmberType.labelSm, color = Ember.outline)
+                        Text("Sign in", style = EmberType.labelMd, color = Ember.onSurface)
+                    } else {
+                        Text("Signed in", style = EmberType.labelSm, color = Ember.primary)
+                        Text(email, style = EmberType.labelMd, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

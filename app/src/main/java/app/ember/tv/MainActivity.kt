@@ -110,6 +110,12 @@ private fun Main(app: EmberApp) {
         },
         navFocus = navFocus,
         hints = hints,
+        // The account corner: Settings when signed in, sign-in when not.
+        onAccount = {
+            if (signedIn) {
+                if (screen == Screen.Settings) runCatching { contentFocus.requestFocus() } else screen = Screen.Settings
+            } else signingIn = true
+        },
         onPreview = { next ->
             if (next != screen) {
                 if (next == Screen.Watchlists) watchlists.refresh()
