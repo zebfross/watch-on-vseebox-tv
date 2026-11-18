@@ -4,6 +4,10 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.composed
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,28 +158,36 @@ fun TitlePage(
                             }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Chip(if (card.isShow) "Series" else "Movie", color = Ember.primary)
-                                card.quality?.let { Chip(it) }
-                                detail?.rated?.let { Chip(it) }
-                                Text(facts(card), style = EmberType.bodyMd, color = Ember.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text(card.title, style = EmberType.headlineXl, color = Ember.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (card.genres.isNotEmpty()) {
-                                Text(card.genres.joinToString("  ·  "), style = EmberType.titleMd, color = Ember.onSurfaceVariant)
-                            }
-                            ScoreBadges(card)
-                            val overview = detail?.overview ?: detail?.blurb
-                            Text(
-                                overview ?: if (detail == null) " " else "No synopsis yet.",
-                                style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
-                                maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 900.dp),
-                            )
-                            detail?.networks?.takeIf { it.isNotEmpty() }?.let { nets ->
-                                Text("On " + nets.joinToString(", "), style = EmberType.titleMd, color = Ember.onSurfaceVariant)
-                            }
-                            detail?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
-                                Text("Starring " + cast.take(5).joinToString(", "), style = EmberType.bodySm, color = Ember.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // The title and description take focus too: Up from the
+                            // buttons comes here, and the page scrolls back up to
+                            // show them (nothing else up here can take focus).
+                            Column(
+                                Modifier.fillMaxWidth().headFocus(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Chip(if (card.isShow) "Series" else "Movie", color = Ember.primary)
+                                    card.quality?.let { Chip(it) }
+                                    detail?.rated?.let { Chip(it) }
+                                    Text(facts(card), style = EmberType.bodyMd, color = Ember.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(card.title, style = EmberType.headlineXl, color = Ember.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (card.genres.isNotEmpty()) {
+                                    Text(card.genres.joinToString("  ·  "), style = EmberType.titleMd, color = Ember.onSurfaceVariant)
+                                }
+                                ScoreBadges(card)
+                                val overview = detail?.overview ?: detail?.blurb
+                                Text(
+                                    overview ?: if (detail == null) " " else "No synopsis yet.",
+                                    style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
+                                    maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 900.dp),
+                                )
+                                detail?.networks?.takeIf { it.isNotEmpty() }?.let { nets ->
+                                    Text("On " + nets.joinToString(", "), style = EmberType.titleMd, color = Ember.onSurfaceVariant)
+                                }
+                                detail?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
+                                    Text("Starring " + cast.take(5).joinToString(", "), style = EmberType.bodySm, color = Ember.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
 
                             // Where to watch, then Save.
@@ -391,3 +403,28 @@ private fun episodesSummary(seasons: List<Season>): String =
     plural(seasons.count { it.number > 0 }, "season") + " · " + plural(seasons.sumOf { it.episodes.size }, "episode")
 
 private fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
+
+/**
+ * Focusable, with a cyan outline when focused that sits just outside the
+ * content (so the text doesn't move): for text that has nothing to press
+ * but must be reachable for the page to scroll to it.
+ */
+private fun Modifier.headFocus(): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this.layout { measurable, constraints ->
+        // 12dp of room around the content for the outline, laid out as if
+        // it weren't there.
+        val pad = 12.dp.roundToPx()
+        val wider = constraints.copy(
+            minWidth = if (constraints.minWidth > 0) constraints.minWidth + 2 * pad else 0,
+            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + 2 * pad else constraints.maxWidth,
+        )
+        val p = measurable.measure(wider)
+        layout(p.width - 2 * pad, p.height - 2 * pad) { p.place(-pad, -pad) }
+    }
+        .border(2.dp, if (focused) Ember.primary else androidx.compose.ui.graphics.Color.Transparent, Rounded)
+        .padding(12.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .focusable()
+}
+
