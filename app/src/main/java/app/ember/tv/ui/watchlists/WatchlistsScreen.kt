@@ -294,7 +294,9 @@ private fun ListSwitcher(
 @Composable
 private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (WatchApp) -> Unit, onRemove: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        // No drop shadow (costly on box GPUs): a hairline border instead.
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .border(1.dp, Ember.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             .background(Brush.horizontalGradient(listOf(Ember.surfaceLow, Ember.surfaceContainer, Ember.surfaceLow)))
             // The design's cyan glow behind the focused poster.
             .background(Brush.radialGradient(listOf(Ember.primary.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(120f, 80f), radius = 420f))
@@ -303,7 +305,6 @@ private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (Wat
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.width(96.dp).aspectRatio(2f / 3f)
-                    .shadow(20.dp, Rounded, ambientColor = Ember.primaryContainer, spotColor = Ember.primaryContainer)
                     .clip(Rounded).border(2.dp, Ember.primary, Rounded),
             ) {
                 Poster(card, 342, Modifier.fillMaxSize())
@@ -386,8 +387,13 @@ private fun TitlesRail(
             val columns = maxOf(1, ((maxWidth + gap) / (cardWidth + gap)).toInt())
             // The titles, then the "Add title" card in the next free cell.
             val cells: List<Card?> = state.titles + listOf(null)
+            val rows = cells.chunked(columns)
+            // Built a few rows at a time: a 158-title list built every card
+            // and poster at once (3 s to open on a box). More rows are added
+            // as focus nears the last one built.
+            var shown by remember(state.activeId) { mutableStateOf(3) }
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                cells.chunked(columns).forEachIndexed { row, rowCells ->
+                rows.take(shown).forEachIndexed { row, rowCells ->
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         rowCells.forEachIndexed { col, card ->
                             if (card == null) {
@@ -413,6 +419,7 @@ private fun TitlesRail(
                                                 focused = it.isFocused
                                                 if (it.isFocused) {
                                                     onFocus(card)
+                                                    if (row >= shown - 2) shown = minOf(rows.size, shown + 3)
                                                     if (row > 0) scope.launch { withFrameNanos { }; bring.bringIntoView() }
                                                 }
                                             },
@@ -480,20 +487,16 @@ private fun Stat(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Co
 private fun Backdrop(card: Card?) {
     if (card == null) return
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = card.posterAt(342),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(if (Build.VERSION.SDK_INT >= 31) 0.30f else 0.12f).blurCompat(48),
-        )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ember.surfaceLowest.copy(alpha = 0.85f), Ember.surfaceLowest))))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ember.surfaceLowest, Ember.surfaceLowest.copy(alpha = 0.6f), Color.Transparent))))
+        app.ember.tv.ui.components.SoftPoster(card, alpha = 0.30f)
+        // One fade over it (was two full-screen layers): to the page colour at
+        // the left and bottom, the poster showing at the top right.
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(
+            listOf(Color.Transparent, Ember.surfaceLowest.copy(alpha = 0.85f), Ember.surfaceLowest),
+            start = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f),
+            end = androidx.compose.ui.geometry.Offset(0f, Float.POSITIVE_INFINITY),
+        )))
     }
 }
-
-/** Blur needs Android 12; older boxes get the unblurred, fainter image. */
-private fun Modifier.blurCompat(radius: Int): Modifier =
-    if (Build.VERSION.SDK_INT >= 31) blur(radius.dp) else this
 
 @Composable
 private fun Centered(text: String) {

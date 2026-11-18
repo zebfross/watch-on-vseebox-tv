@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -316,4 +317,24 @@ fun Placeholder(text: String, modifier: Modifier = Modifier) {
     Box(modifier.border(1.dp, Ember.outlineVariant, Rounded).padding(24.dp), contentAlignment = Alignment.Center) {
         Text(text, style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
     }
+}
+
+/**
+ * A soft, blurred-looking poster behind a page: the poster decoded at 48 px
+ * wide and stretched. A real blur (Modifier.blur) is redone by the GPU every
+ * frame and took ~5 s on a box's Mali-G31; this costs almost nothing.
+ */
+@Composable
+fun SoftPoster(card: Card, alpha: Float, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AsyncImage(
+        model = coil.request.ImageRequest.Builder(context)
+            .data(card.posterAt(92))
+            .size(48, 72)
+            .build(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+        modifier = modifier.fillMaxSize().alpha(alpha),
+    )
 }

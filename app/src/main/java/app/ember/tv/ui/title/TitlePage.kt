@@ -316,14 +316,7 @@ private fun SaveDialog(card: Card, lists: List<WatchList>, onToggle: (WatchList)
 @Composable
 private fun Backdrop(card: Card) {
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = card.posterAt(342),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-                .alpha(if (Build.VERSION.SDK_INT >= 31) 0.32f else 0.12f)
-                .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(56.dp) else Modifier),
-        )
+        app.ember.tv.ui.components.SoftPoster(card, alpha = 0.32f)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ember.surfaceLowest.copy(alpha = 0.5f), Ember.surfaceLowest.copy(alpha = 0.85f), Ember.surfaceLowest))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ember.surfaceLowest))))
     }
