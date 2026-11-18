@@ -159,6 +159,10 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
     var picker by remember { mutableStateOf<FilterPicker?>(null) }
     val firstResult = remember { FocusRequester() }
     val firstChip = remember { FocusRequester() }
+    // The Type chip is in a lazy row: scrolled off to the right it isn't
+    // there, and sending focus to it then crashes the app. Down from the
+    // search box goes to it only while it's shown.
+    var firstChipShown by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         state.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
@@ -180,9 +184,9 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             imeAction = ImeAction.Search,
             modifier = Modifier.fillMaxWidth()
                 // DOWN goes to the first result, not whichever is below the middle of the box.
-                .focusProperties { down = firstChip },
+                .focusProperties { down = if (firstChipShown) firstChip else FocusRequester.Default },
         )
-        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onOpen = { picker = it }, onChange = vm::setFilters)
+        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onFirstChipShown = { firstChipShown = it }, onOpen = { picker = it }, onChange = vm::setFilters)
         SectionLabel(
             when {
                 state.loading && state.results.isEmpty() -> "Searching…"

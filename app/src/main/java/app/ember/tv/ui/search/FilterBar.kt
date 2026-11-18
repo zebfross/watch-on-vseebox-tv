@@ -1,5 +1,6 @@
 package app.ember.tv.ui.search
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,14 @@ enum class FilterPicker { Type, Sort, Genres, Language, Service, Network, Year, 
  * says what's set; OK opens its picker. 4K toggles in place; Reset clears all.
  */
 @Composable
-fun FilterBar(filters: Filters, hasQuery: Boolean, firstChip: FocusRequester, onOpen: (FilterPicker) -> Unit, onChange: (Filters) -> Unit) {
+fun FilterBar(
+    filters: Filters,
+    hasQuery: Boolean,
+    firstChip: FocusRequester,
+    onFirstChipShown: (Boolean) -> Unit,
+    onOpen: (FilterPicker) -> Unit,
+    onChange: (Filters) -> Unit,
+) {
     val chips = buildList {
         add(Triple(FilterPicker.Type, "Type", when (filters.type) { "movie" -> "Movies"; "show" -> "TV series"; else -> null }))
         add(Triple(FilterPicker.Sort, "Sort", Sorts.label(filters.sort ?: if (hasQuery) "relevance" else "popular")))
@@ -61,6 +69,11 @@ fun FilterBar(filters: Filters, hasQuery: Boolean, firstChip: FocusRequester, on
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
         items(chips, key = { it.first.name }) { (picker, name, value) ->
+            // Whether [firstChip] can take focus: only while this item exists.
+            if (picker == FilterPicker.Type) DisposableEffect(Unit) {
+                onFirstChipShown(true)
+                onDispose { onFirstChipShown(false) }
+            }
             EmberButton(
                 if (value == null) name else "$name: $value",
                 onClick = { onOpen(picker) },
