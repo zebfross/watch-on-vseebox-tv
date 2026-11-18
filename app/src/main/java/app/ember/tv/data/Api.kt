@@ -69,7 +69,7 @@ class Api(private val session: Session) {
     }
 
     /** The name this TV goes by on the approval page and as its API key. */
-    val deviceName: String get() = "Ember TV (${Build.MODEL})".take(60)
+    val deviceName: String get() = "Ember TV (${Build.MODEL}${BuildConfig.DEVICE_SUFFIX})".take(60)
 
     /** Start signing in from a phone: a code and QR link to show. */
     suspend fun startPairing(): Pairing = withContext(Dispatchers.IO) {

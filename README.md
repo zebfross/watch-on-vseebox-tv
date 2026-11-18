@@ -15,6 +15,12 @@ Studio's bundled one works):
     ./gradlew assembleRelease                                  # → app/build/outputs/apk/release/app-release.apk
     ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080    # against the local dev server, from an emulator
 
+To compare the two builds on one box, `./gradlew assembleSideloadRelease
+assemblePlayRelease -PemberSideBySide` makes the Play one its own app
+("Ember (Play)", `app.ember.tv.play`, signing in as "Ember TV (model, Play)"),
+installed beside the website one. Testing only: the real Play build keeps
+`app.ember.tv`.
+
 `emberApi` defaults to https://watchonvseebox.com. Release builds are signed
 with the debug key for now.
 

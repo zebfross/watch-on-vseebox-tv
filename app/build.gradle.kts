@@ -21,6 +21,11 @@ android {
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080
         val api = (project.findProperty("emberApi") as String?) ?: "https://watchonvseebox.com"
         buildConfigField("String", "API_BASE", "\"$api\"")
+        // Added to this TV's name ("Ember TV (model, Play)"): a second copy
+        // on the same box needs its own, or signing it in replaces the
+        // first one's key.
+        buildConfigField("String", "DEVICE_SUFFIX", "\"\"")
+        resValue("string", "app_name", "Ember")
     }
 
     // The release key lives outside the repo: ~/.gradle/gradle.properties
@@ -50,6 +55,7 @@ android {
     // itself and has the accessibility service (the VOD Ultra autopilot);
     // "play", for the Play Store, whose policies allow neither: no install
     // permission or update check, no accessibility service.
+    val sideBySide = project.hasProperty("emberSideBySide")
     flavorDimensions += "store"
     productFlavors {
         create("sideload") {
@@ -62,6 +68,14 @@ android {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "AUTOPILOT", "false")
+            // For comparing the two on one box (testing only):
+            // ./gradlew assemblePlayRelease -PemberSideBySide installs as
+            // its own app, "Ember (Play)", beside the website one.
+            if (sideBySide) {
+                applicationIdSuffix = ".play"
+                resValue("string", "app_name", "Ember (Play)")
+                buildConfigField("String", "DEVICE_SUFFIX", "\", Play\"")
+            }
         }
     }
     compileOptions {
