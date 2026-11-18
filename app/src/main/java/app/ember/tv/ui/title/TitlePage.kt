@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,12 +53,15 @@ import app.ember.tv.data.Services
 import app.ember.tv.data.TitleDetail
 import app.ember.tv.data.WatchList
 import app.ember.tv.data.languageName
+import app.ember.tv.launch.EpisodeLaunch
+import app.ember.tv.launch.UltraAutopilot
 import app.ember.tv.ui.WatchApp
 import app.ember.tv.ui.components.ButtonKind
 import app.ember.tv.ui.components.Chip
 import app.ember.tv.ui.components.EmberButton
 import app.ember.tv.ui.components.EmberDialog
 import app.ember.tv.ui.components.EmberSurface
+import app.ember.tv.ui.components.Icon
 import app.ember.tv.ui.components.Icons
 import app.ember.tv.ui.components.Poster
 import app.ember.tv.ui.components.Rounded
@@ -94,6 +98,8 @@ fun TitlePage(
     val scope = rememberCoroutineScope()
     var detail by remember(card.key) { mutableStateOf<TitleDetail?>(null) }
     var seasons by remember(card.key) { mutableStateOf<List<Season>>(emptyList()) }
+    // VOD Ultra episodes are played by the autopilot, when it's on.
+    val ultraEpisodes = remember(card.key) { UltraAutopilot.isEnabled(context) }
     var lists by remember { mutableStateOf<List<WatchList>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
     var seasonIndex by remember(card.key) { mutableStateOf(0) }
@@ -207,7 +213,14 @@ fun TitlePage(
                         )
                     }
                     item(key = "seasons") {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        // Room around the pills for the focused one to grow
+                        // (and its ring) without being cut off; shifted left
+                        // so the first still lines up with the text above.
+                        LazyRow(
+                            Modifier.offset(x = -PILL_ROOM),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = PILL_ROOM, vertical = 10.dp),
+                        ) {
                             items(seasons.size) { i ->
                                 val s = seasons[i]
                                 EmberButton(
@@ -228,9 +241,29 @@ fun TitlePage(
                         }
                         items(season.episodes, key = { "ep-$seasonIndex-${it.episode}" }) { e ->
                             val last = e == season.episodes.last()
-                            // OK opens the show: the apps can't be sent to one episode.
+                            // OK starts the episode in Heat VOD when we have its id
+                            // there (and the show is on Heat VOD); otherwise it
+                            // opens the show.
+                            val apps = watchApps(detail).map { it.first }
+                            val launch = if (WatchApp.HeatVod in apps) EpisodeLaunch.of(season, e) else null
+                            // Heat VOD whenever it has the season: the episode
+                            // itself with its id, else the show's page (ids come
+                            // nightly). VOD Ultra's autopilot only for seasons
+                            // Heat VOD doesn't have.
+                            val heatHasSeason = WatchApp.HeatVod in apps && "heatvod" in season.sources
+                            val ultra = launch == null && !heatHasSeason && ultraEpisodes &&
+                                WatchApp.VodUltra in apps && season.sources.any { it != "heatvod" }
                             EmberSurface(
-                                onClick = { say(watch(context, card, watchApps(detail).firstOrNull()?.first ?: WatchApp.HeatVod)) },
+                                onClick = {
+                                    say(
+                                        when {
+                                            launch != null -> watch(context, card, WatchApp.HeatVod, launch)
+                                            ultra -> watch(context, card, WatchApp.VodUltra, ultraEpisode = season.number to e.episode)
+                                            heatHasSeason -> watch(context, card, WatchApp.HeatVod)
+                                            else -> watch(context, card, apps.firstOrNull() ?: WatchApp.HeatVod)
+                                        },
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth().then(if (last) stopDown else Modifier),
                                 scale = 1.01f,
                             ) {
@@ -240,6 +273,10 @@ fun TitlePage(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text("${e.episode}", style = EmberType.titleMd, color = Ember.primary, modifier = Modifier.width(36.dp))
+                                    // ▶: this one starts playing; without it, OK opens the show.
+                                    Box(Modifier.width(24.dp)) {
+                                        if (launch != null || ultra) Icon(Icons.PLAY, tint = Ember.primary)
+                                    }
                                     Text(e.title, style = EmberType.titleMd, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Text(
                                         listOfNotNull(e.airDate.ifBlank { null }, e.minutes?.takeIf { it > 0 }?.let { "$it min" }).joinToString(" · "),
@@ -328,6 +365,9 @@ private fun facts(card: Card): String = listOfNotNull(
     if (card.isShow) card.seasons?.let { plural(it, "season") } else card.runtime?.let(::runtimeText),
     card.lang?.let(::languageName),
 ).joinToString("  ·  ")
+
+/** Space around a row of pills, for one to scale up when focused. */
+private val PILL_ROOM = 14.dp
 
 private fun seasonName(n: Int) = if (n == 0) "Specials" else "Season $n"
 

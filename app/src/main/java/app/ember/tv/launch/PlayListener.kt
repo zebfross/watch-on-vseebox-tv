@@ -58,16 +58,24 @@ class PlayListenerService : Service() {
             if (!app.session.signedIn.value) { stopSelf(); return }
             // A dropped connection or a box waking up: just ask again next time.
             runCatching { app.api.nextPlay() }
-                .onSuccess { p -> lastReached.value = System.currentTimeMillis(); lastProblem.value = null; if (p != null) open(p) }
+                .onSuccess { p -> lastReached.value = System.currentTimeMillis(); lastProblem.value = null; if (p != null) open(app, p) }
                 .onFailure { Log.d(TAG, "next play: ${it.message}"); lastProblem.value = it.message ?: "No connection." }
             delay(POLL_MS)
         }
     }
 
-    private fun open(p: PlayRequest) {
+    private suspend fun open(app: EmberApp, p: PlayRequest) {
         val target = WatchApp.entries.firstOrNull { it.key == p.app } ?: WatchApp.HeatVod
-        Toast.makeText(this, "Opening “${p.title.title}” in ${target.label}", Toast.LENGTH_LONG).show()
-        watch(this, p.title, target)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        // One episode: Heat VOD's ids for the season come with the show's episodes.
+        val episode = if (target == WatchApp.HeatVod && p.season != null && p.episode != null) {
+            runCatching { app.api.episodes(p.title) }.getOrNull()
+                ?.let { EpisodeLaunch.of(it, p.season, p.episode) }
+        } else null
+        // VOD Ultra: the autopilot looks for it on the title page.
+        val ultraEpisode = if (target == WatchApp.VodUltra && p.season != null && p.episode != null) p.season to p.episode else null
+        val what = if (episode != null || ultraEpisode != null) "${p.title.title} · S${p.season} E${p.episode}" else p.title.title
+        Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
+        watch(this, p.title, target, episode, ultraEpisode)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
 
     private fun goForeground() {
