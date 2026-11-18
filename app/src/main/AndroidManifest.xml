@@ -62,20 +62,8 @@
                 android:value="Opens titles the user sends to this TV from the website" />
         </service>
 
-        <!-- VOD Ultra autopilot (launch/UltraAutopilot.kt): opt-in, turned on
-             in Android's Accessibility settings. -->
-        <service
-            android:name=".launch.UltraAutopilot"
-            android:label="@string/autopilot_label"
-            android:exported="true"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/ultra_autopilot" />
-        </service>
+        <!-- The VOD Ultra autopilot (an accessibility service) is declared in
+             src/sideload/AndroidManifest.xml: the website build only. -->
 
         <receiver
             android:name=".launch.BootReceiver"

@@ -1,9 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The website build (not the Play Store one): Ember updates itself
-     (update/Updater.kt), installing new versions it downloads. -->
+     (update/Updater.kt), installing new versions it downloads; and has the
+     accessibility service (the VOD Ultra autopilot, and knowing when Heat
+     VOD is ready), which Play's policy doesn't allow for driving other
+     apps. The Play build manages without both (BuildConfig.AUTOPILOT). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application>
+        <!-- VOD Ultra autopilot (launch/UltraAutopilot.kt): opt-in, turned on
+             in Android's Accessibility settings. -->
+        <service
+            android:name=".launch.UltraAutopilot"
+            android:label="@string/autopilot_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ultra_autopilot" />
+        </service>
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />

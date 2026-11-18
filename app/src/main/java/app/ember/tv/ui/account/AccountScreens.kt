@@ -395,6 +395,8 @@ private fun PlayOnTvSetting() {
 /** The VOD Ultra autopilot: on or off, with a way to Android's switch for it. */
 @Composable
 private fun UltraAutopilotSetting() {
+    // Not in the Play Store build, which has no accessibility service.
+    if (!BuildConfig.AUTOPILOT) return
     val context = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(app.ember.tv.launch.UltraAutopilot.isEnabled(context)) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -411,15 +413,31 @@ private fun UltraAutopilotSetting() {
     ) {
         Text("VOD Ultra autopilot · experimental", style = EmberType.titleMd, color = Ember.onSurface)
         Text(
-            if (on) "On: for VOD Ultra titles, Ember searches VOD Ultra and presses Play for you."
-            else "VOD Ultra can't be opened at a title. With this on, Ember searches it and presses Play for you, as you would with the remote. Turn on \"Ember: VOD Ultra autopilot\" in Accessibility settings.",
+            if (on) "On: for VOD Ultra titles, Ember searches VOD Ultra and presses Play for you, and titles open in Heat VOD as soon as it's ready."
+            else "VOD Ultra can't be opened at a title. With this on, Ember searches it and presses Play for you, as you would with the remote, and Heat VOD opens faster. Turn on \"Ember: VOD Ultra autopilot\" in Accessibility settings.",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
-        EmberButton(if (on) "Accessibility settings" else "Turn on in Accessibility settings", {
-            runCatching {
-                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        }, icon = Icons.OPEN)
+        if (!on) Text(
+            // Android 13+ greys out accessibility for apps installed from a
+            // downloaded file until the person allows "restricted settings".
+            "If the switch is greyed out (\"Restricted setting\"): open App info, choose ⋮ → Allow restricted settings, then come back and turn it on.",
+            style = EmberType.bodySm, color = Ember.outline,
+        )
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            EmberButton(if (on) "Accessibility settings" else "Turn on in Accessibility settings", {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }, icon = Icons.OPEN)
+            if (!on) EmberButton("App info", {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }, icon = Icons.INFO)
+        }
     }
 }
 

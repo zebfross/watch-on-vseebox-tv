@@ -47,18 +47,21 @@ android {
     }
 
     // Two ways out: "sideload", from the website (/app/), which updates
-    // itself; "play", for the Play Store, which mustn't (store policy) and so
-    // has no install permission or update check.
+    // itself and has the accessibility service (the VOD Ultra autopilot);
+    // "play", for the Play Store, whose policies allow neither: no install
+    // permission or update check, no accessibility service.
     flavorDimensions += "store"
     productFlavors {
         create("sideload") {
             dimension = "store"
             isDefault = true
             buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "AUTOPILOT", "true")
         }
         create("play") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "AUTOPILOT", "false")
         }
     }
     compileOptions {
