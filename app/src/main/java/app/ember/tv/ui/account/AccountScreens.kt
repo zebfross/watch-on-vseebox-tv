@@ -2,6 +2,10 @@ package app.ember.tv.ui.account
 
 import app.ember.tv.R
 import androidx.compose.foundation.background
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -273,7 +277,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
         ) {
             Text("Settings", style = EmberType.headlineXl, color = Ember.onSurface)
             Column(
-                Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+                Modifier.fillMaxWidth().focusRequester(contentFocus).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).focusCard().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row("Account", email ?: "Not signed in")
@@ -281,7 +285,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 Row("Version", BuildConfig.VERSION_NAME)
             }
             if (email == null) {
-                EmberButton("Sign in", onSignIn, Modifier.focusRequester(contentFocus), icon = Icons.PERSON, kind = ButtonKind.Primary)
+                EmberButton("Sign in", onSignIn, icon = Icons.PERSON, kind = ButtonKind.Primary)
                 Text(
                     "Signing in keeps your watchlists, saves titles from here, and lets you send titles to this TV from the website.",
                     style = EmberType.bodySm, color = Ember.outline,
@@ -289,7 +293,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
             } else {
                 PlayOnTvSetting()
                 UltraAutopilotSetting()
-                EmberButton("Sign out", session::clear, Modifier.focusRequester(contentFocus), icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
+                EmberButton("Sign out", session::clear, icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
                 Text(
                     "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
                     style = EmberType.bodySm, color = Ember.outline,
@@ -299,7 +303,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
         Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             SupportSection(api)
             // TMDB's required attribution: its logo and notice (developer.themoviedb.org/docs/faq).
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.focusCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("About the data", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
                 androidx.compose.foundation.Image(
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tmdb_logo),
@@ -354,7 +358,7 @@ private fun PlayOnTvSetting() {
     val connected = reached != null && now - reached!! < 15_000 && problem == null
 
     Column(
-        Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).then(if (allowed) Modifier.focusCard() else Modifier).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Play on TV", style = EmberType.titleMd, color = Ember.onSurface)
@@ -428,7 +432,7 @@ private fun SupportSection(api: Api) {
     LaunchedEffect(Unit) { url = runCatching { api.meta().donateUrl }.getOrNull() }
     val link = url ?: return
     Column(
-        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).focusCard().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Support Ember", style = EmberType.titleMd, color = Ember.onSurface)
@@ -441,4 +445,17 @@ private fun SupportSection(api: Api) {
         )
         Text(link.removePrefix("https://"), style = EmberType.labelMd, color = Ember.primary)
     }
+}
+
+/**
+ * A card the remote can land on (Settings): highlighted when focused, so
+ * Up and Down step through every card and the page scrolls to each. Only
+ * for cards without buttons: a focusable card hides the buttons inside it
+ * from Up/Down, and the button already brings its card into view.
+ */
+private fun Modifier.focusCard(): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this.border(2.dp, if (focused) Ember.primary else Color.Transparent, Rounded)
+        .onFocusChanged { focused = it.isFocused }
+        .focusable()
 }
