@@ -139,7 +139,8 @@ fun EmberButton(
             modifier = Modifier.padding(horizontal = if (large) 22.dp else 16.dp, vertical = if (large) 12.dp else 9.dp),
         ) {
             if (icon != null) Icon(icon, size = if (large) 24.dp else 20.dp, tint = if (kind == ButtonKind.Danger) Ember.error else androidx.compose.ui.graphics.Color.Unspecified)
-            Text(label, style = if (large) EmberType.headlineSm else EmberType.titleMd)
+            // A label never wraps onto a second line; "" shows the icon alone.
+            if (label.isNotEmpty()) Text(label, style = if (large) EmberType.headlineSm else EmberType.titleMd, maxLines = 1, softWrap = false)
             if (hint != null) Kbd(hint, background = Ember.surfaceLowest.copy(alpha = 0.7f))
         }
     }

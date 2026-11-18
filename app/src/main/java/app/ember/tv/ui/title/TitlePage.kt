@@ -56,6 +56,7 @@ import app.ember.tv.data.languageName
 import app.ember.tv.launch.EpisodeLaunch
 import app.ember.tv.launch.UltraAutopilot
 import app.ember.tv.ui.WatchApp
+import app.ember.tv.ui.playTrailer
 import app.ember.tv.ui.components.ButtonKind
 import app.ember.tv.ui.components.Chip
 import app.ember.tv.ui.components.EmberButton
@@ -189,6 +190,15 @@ fun TitlePage(
                                     modifier = (if (apps.isEmpty()) Modifier.focusRequester(firstButton) else Modifier).then(endOfPage),
                                     icon = if (saved) Icons.WATCHLISTS else Icons.SAVE,
                                 )
+                                detail?.trailer?.let { id ->
+                                    EmberButton(
+                                        // With two apps' buttons there's room for its icon only.
+                                        if (apps.size >= 2) "" else "Trailer",
+                                        onClick = { say(playTrailer(context, id)) },
+                                        modifier = endOfPage,
+                                        icon = Icons.PLAY_CIRCLE,
+                                    )
+                                }
                             }
                             if (detail != null && apps.isEmpty()) {
                                 Text("Not in Heat VOD or VOD Ultra right now.", style = EmberType.bodySm, color = Ember.outline)

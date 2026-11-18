@@ -24,6 +24,24 @@ fun watchApps(detail: TitleDetail?): List<Pair<WatchApp, String?>> {
     }
 }
 
+/**
+ * A trailer (its YouTube id), in the box's YouTube app; failing that,
+ * whatever opens YouTube links. Returns a message to show if nothing can.
+ */
+fun playTrailer(context: Context, youtubeId: String): String? {
+    val url = android.net.Uri.parse("https://www.youtube.com/watch?v=$youtubeId")
+    val view = android.content.Intent(android.content.Intent.ACTION_VIEW, url)
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    for (pkg in listOf("com.google.android.youtube.tv", "com.google.android.youtube", null)) {
+        try {
+            context.startActivity(android.content.Intent(view).apply { if (pkg != null) setPackage(pkg) })
+            return null
+        } catch (_: android.content.ActivityNotFoundException) {
+        }
+    }
+    return "This box has no app that plays YouTube videos."
+}
+
 /** Opens [card] in [app]; with [episode], starts that episode in Heat VOD;
  *  with [ultraEpisode] (season to episode), the autopilot finds and plays it
  *  in VOD Ultra. Returns a message to show, if any. */

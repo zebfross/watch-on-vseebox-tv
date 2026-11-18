@@ -56,6 +56,8 @@ data class TitleDetail(
     val apps: List<AppAvailability> = emptyList(),
     /** Series: the networks it aired on. */
     val networks: List<String> = emptyList(),
+    /** Its trailer's YouTube video id. */
+    val trailer: String? = null,
 )
 
 @Serializable

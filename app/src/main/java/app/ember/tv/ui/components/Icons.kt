@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -42,6 +43,7 @@ import androidx.tv.material3.LocalContentColor
 object Icons {
     val STAR = M.Filled.Star
     val PLAY = M.Filled.PlayArrow
+    val PLAY_CIRCLE = M.Outlined.PlayCircle
     val ADD = M.Outlined.Add
     val CLOSE = M.Outlined.Close
     val DELETE = M.Outlined.Delete
