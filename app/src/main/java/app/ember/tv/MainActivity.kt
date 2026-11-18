@@ -74,6 +74,8 @@ private fun Main(app: EmberApp) {
     val search: SearchViewModel = viewModel { SearchViewModel(app.api) }
     // The title page (full screen) over whichever screen opened it.
     var openTitle by remember { mutableStateOf<Card?>(null) }
+    // The screen was switched by highlighting it in the menu (see AppShell).
+    var stayInMenu by remember { mutableStateOf(false) }
 
     // Signing in or out changes what's shown: lists, and adult titles in
     // results (shown signed in only, as on the site).
@@ -108,6 +110,14 @@ private fun Main(app: EmberApp) {
         },
         navFocus = navFocus,
         hints = hints,
+        onPreview = { next ->
+            if (next != screen) {
+                if (next == Screen.Watchlists) watchlists.refresh()
+                if (next == Screen.Home) search.loadLists()
+                stayInMenu = true
+                screen = next
+            }
+        },
     ) {
         when (screen) {
             Screen.Watchlists -> if (!signedIn) SignInNeeded(
@@ -150,6 +160,8 @@ private fun Main(app: EmberApp) {
     // targets (the active list tab, Home's first title) appear once data
     // loads, so retry for a few seconds.
     LaunchedEffect(screen) {
+        // Shown from the menu: focus stays there until OK or Right.
+        if (stayInMenu) { stayInMenu = false; return@LaunchedEffect }
         repeat(50) {
             // A title page opened meanwhile has the focus: leave it there.
             if (openTitle != null) return@LaunchedEffect

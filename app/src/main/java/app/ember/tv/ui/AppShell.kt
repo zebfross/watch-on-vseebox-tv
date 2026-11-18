@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +66,8 @@ fun AppShell(
     onNavigate: (Screen) -> Unit,
     navFocus: FocusRequester,
     hints: List<Pair<String, String>>,
+    /** A menu item highlighted (after a short pause): show that screen, focus staying in the menu. */
+    onPreview: (Screen) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -78,7 +86,7 @@ fun AppShell(
             )
     ) {
         Row(Modifier.fillMaxSize()) {
-            Sidebar(current, email, onNavigate, navFocus)
+            Sidebar(current, email, onNavigate, onPreview, navFocus)
             Column(Modifier.fillMaxHeight().weight(1f)) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 HintBar(hints)
@@ -89,7 +97,16 @@ fun AppShell(
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, navFocus: FocusRequester) {
+private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, onPreview: (Screen) -> Unit, navFocus: FocusRequester) {
+    // Highlighting an item shows its screen, after a pause so passing over
+    // Watchlists on the way to Settings doesn't load it. OK or Right enter it.
+    var highlighted by remember { mutableStateOf<Screen?>(null) }
+    LaunchedEffect(highlighted) {
+        val s = highlighted ?: return@LaunchedEffect
+        if (s == current) return@LaunchedEffect
+        kotlinx.coroutines.delay(250)
+        onPreview(s)
+    }
     Column(
         Modifier.fillMaxHeight().width(196.dp)
             // Opaque and no shadow: cheaper to draw on every frame.
@@ -110,7 +127,11 @@ private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Uni
                         screen = screen,
                         selected = screen == current,
                         onClick = { onNavigate(screen) },
-                        modifier = if (screen == current) Modifier.focusRequester(navFocus) else Modifier,
+                        modifier = (if (screen == current) Modifier.focusRequester(navFocus) else Modifier)
+                            .onFocusChanged { f ->
+                                if (f.isFocused) highlighted = screen
+                                else if (highlighted == screen) highlighted = null
+                            },
                     )
                 }
             }
