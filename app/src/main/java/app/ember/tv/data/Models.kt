@@ -119,6 +119,17 @@ data class Episode(
     val minutes: Int? = null,
 )
 
+/** The newest Ember the site offers (GET /api/app/version; update/Updater.kt). */
+@Serializable
+data class AppVersion(
+    @SerialName("version_code") val versionCode: Int,
+    @SerialName("version_name") val versionName: String,
+    val size: Long = 0,
+    val sha256: String,
+    val notes: String = "",
+    val url: String,
+)
+
 /** A title sent from the website's "Play on TV" (GET /api/tv/next). */
 @Serializable
 data class PlayRequest(val id: Int, val app: String, val title: Card)

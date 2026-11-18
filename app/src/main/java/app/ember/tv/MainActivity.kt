@@ -2,6 +2,8 @@ package app.ember.tv
 
 import android.app.Application
 import android.os.Bundle
+import app.ember.tv.update.UpdatePrompt
+import app.ember.tv.update.Updater
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -153,6 +155,11 @@ private fun Main(app: EmberApp) {
     LaunchedEffect(signedIn) {
         if (signedIn) PlayListenerService.start(context) else PlayListenerService.stop(context)
     }
+
+    // Updates (the website build): a quiet check on startup; the offer, if
+    // any, shows over everything (update/UpdatePrompt.kt).
+    LaunchedEffect(Unit) { Updater.check(app.api, quiet = true) }
+    UpdatePrompt()
 
     if (signingIn) {
         androidx.compose.ui.window.Dialog(

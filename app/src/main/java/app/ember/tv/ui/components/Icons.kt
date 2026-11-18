@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlaylistRemove
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stars
@@ -59,6 +60,7 @@ object Icons {
     val SETTINGS = M.Outlined.Settings
     val RATING = M.Outlined.Stars
     val TIMER = M.Outlined.Timer
+    val SYNC = M.Outlined.Refresh
     val TV = M.Outlined.Tv
     val LIBRARY = M.Outlined.VideoLibrary
     val WATCHLISTS = M.Outlined.Bookmark

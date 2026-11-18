@@ -23,12 +23,42 @@ android {
         buildConfigField("String", "API_BASE", "\"$api\"")
     }
 
+    // The release key lives outside the repo: ~/.gradle/gradle.properties
+    // has emberKeystore (path), emberKeystorePassword, emberKeyAlias and
+    // emberKeyPassword (tv/README.md, "Releasing"). Without them, release
+    // builds are signed with the debug key, as before: fine for testing, but
+    // only builds signed with the release key can update the published app.
+    val releaseKey = project.findProperty("emberKeystore") as String?
+    signingConfigs {
+        if (releaseKey != null) create("release") {
+            storeFile = file(releaseKey)
+            storePassword = project.findProperty("emberKeystorePassword") as String?
+            keyAlias = project.findProperty("emberKeyAlias") as String?
+            keyPassword = project.findProperty("emberKeyPassword") as String?
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Sideloaded: sign with the debug key until we set up a release key.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    // Two ways out: "sideload", from the website (/app/), which updates
+    // itself; "play", for the Play Store, which mustn't (store policy) and so
+    // has no install permission or update check.
+    flavorDimensions += "store"
+    productFlavors {
+        create("sideload") {
+            dimension = "store"
+            isDefault = true
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
     compileOptions {

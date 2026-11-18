@@ -131,6 +131,13 @@ class Api(private val session: Session) {
     /** The site's settings Ember shows (the Support page). */
     suspend fun meta(): SiteMeta = get("/api/meta")
 
+    /** The newest Ember on the site, or null before the first release (404). */
+    suspend fun latestVersion(): AppVersion? = try {
+        get<AppVersion>("/api/app/version")
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
     // ---- lists -------------------------------------------------------------
 
     suspend fun lists(): List<WatchList> = get<ListsResponse>("/api/lists").lists

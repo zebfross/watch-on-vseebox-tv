@@ -301,6 +301,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
             }
         }
         Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            UpdateSetting(api)
             SupportSection(api)
             // TMDB's required attribution: its logo and notice (developer.themoviedb.org/docs/faq).
             Column(Modifier.focusCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -419,6 +420,33 @@ private fun UltraAutopilotSetting() {
                 context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }, icon = Icons.OPEN)
+    }
+}
+
+/** Updates (the website build): this version, and a button to look for a new one. */
+@Composable
+private fun UpdateSetting(api: Api) {
+    if (!BuildConfig.SELF_UPDATE) return
+    val state by app.ember.tv.update.Updater.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Updates", style = EmberType.titleMd, color = Ember.onSurface)
+        Text(
+            when (val s = state) {
+                is app.ember.tv.update.Updater.State.Checking -> "Checking…"
+                is app.ember.tv.update.Updater.State.UpToDate -> "Ember ${BuildConfig.VERSION_NAME} is the newest."
+                is app.ember.tv.update.Updater.State.Available -> "Ember ${s.version.versionName} is out (you have ${BuildConfig.VERSION_NAME})."
+                else -> "Ember ${BuildConfig.VERSION_NAME}. It checks for updates when it opens."
+            },
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        EmberButton("Check for updates", {
+            app.ember.tv.update.Updater.dismissed = false
+            scope.launch { app.ember.tv.update.Updater.check(api, quiet = false) }
+        }, icon = Icons.SYNC)
     }
 }
 
