@@ -101,6 +101,7 @@ fun TitlePage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val trailerFocus = remember { FocusRequester() }
     var detail by remember(card.key) { mutableStateOf<TitleDetail?>(null) }
     var seasons by remember(card.key) { mutableStateOf<List<Season>>(emptyList()) }
     // VOD Ultra episodes are played by the autopilot, when it's on.
@@ -152,7 +153,8 @@ fun TitlePage(
                                 EmberButton(
                                     "Watch trailer",
                                     onClick = { say(playTrailer(context, id)) },
-                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).then(endOfPage),
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                                        .focusRequester(trailerFocus).then(endOfPage),
                                     icon = Icons.PLAY_CIRCLE,
                                 )
                             }
@@ -161,8 +163,12 @@ fun TitlePage(
                             // The title and description take focus too: Up from the
                             // buttons comes here, and the page scrolls back up to
                             // show them (nothing else up here can take focus).
+                            // Left goes to the trailer (on the poster), as from the
+                            // buttons; without one, nowhere (not down to the episodes).
                             Column(
-                                Modifier.fillMaxWidth().headFocus(),
+                                Modifier.fillMaxWidth()
+                                    .focusProperties { left = if (detail?.trailer != null) trailerFocus else FocusRequester.Cancel }
+                                    .headFocus(),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
