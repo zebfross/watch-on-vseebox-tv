@@ -110,6 +110,7 @@ private fun Main(app: EmberApp) {
         },
         navFocus = navFocus,
         hints = hints,
+        onEnterPage = { runCatching { contentFocus.requestFocus() }.isSuccess },
         // The account corner: Settings when signed in, sign-in when not.
         onAccount = {
             if (signedIn) {

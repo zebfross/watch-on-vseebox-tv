@@ -28,6 +28,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,6 +73,8 @@ fun AppShell(
     onPreview: (Screen) -> Unit = {},
     /** The account corner pressed: Settings when signed in, sign-in when not. */
     onAccount: () -> Unit = {},
+    /** Right on a menu item: into the page, where OK would go. False: no target yet. */
+    onEnterPage: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -88,7 +93,7 @@ fun AppShell(
             )
     ) {
         Row(Modifier.fillMaxSize()) {
-            Sidebar(current, email, onNavigate, onPreview, onAccount, navFocus)
+            Sidebar(current, email, onNavigate, onPreview, onAccount, onEnterPage, navFocus)
             Column(Modifier.fillMaxHeight().weight(1f)) {
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 HintBar(hints)
@@ -99,7 +104,7 @@ fun AppShell(
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, onPreview: (Screen) -> Unit, onAccount: () -> Unit, navFocus: FocusRequester) {
+private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Unit, onPreview: (Screen) -> Unit, onAccount: () -> Unit, onEnterPage: () -> Boolean, navFocus: FocusRequester) {
     // Highlighting an item shows its screen at once (a pause before it felt
     // like nothing happened, then a surprise). OK or Right enter it.
     var highlighted by remember { mutableStateOf<Screen?>(null) }
@@ -109,6 +114,10 @@ private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Uni
     }
     Column(
         Modifier.fillMaxHeight().width(196.dp)
+            // Coming into the menu from anywhere (the account button included)
+            // lands on the current page's item, not whatever is level with it.
+            .focusProperties { enter = { navFocus } }
+            .focusGroup()
             // Opaque and no shadow: cheaper to draw on every frame.
             .background(Ember.surfaceLowest)
             .padding(start = 28.dp, end = 14.dp, top = 28.dp, bottom = 24.dp),
@@ -131,6 +140,13 @@ private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Uni
                             .onFocusChanged { f ->
                                 if (f.isFocused) highlighted = screen
                                 else if (highlighted == screen) highlighted = null
+                            }
+                            // Right goes where OK goes (on Home: the title last
+                            // selected), not to whatever is level with the item.
+                            .onPreviewKeyEvent { e ->
+                                e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                    e.key == androidx.compose.ui.input.key.Key.DirectionRight &&
+                                    screen == current && onEnterPage()
                             },
                     )
                 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
@@ -163,7 +164,14 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         state.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
     }
 
-    Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // The title last selected: coming back into Home (OK or Right from the
+    // menu) returns to it, not to the search box, whose keyboard is a pain
+    // to close with a remote. The first title until one is picked.
+    var lastFocused by remember { mutableStateOf(0) }
+    Column(
+        Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         Text("Home", style = EmberType.headlineXl, color = Ember.onSurface)
         EmberTextField(
             value = state.query,
@@ -192,7 +200,9 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
-                TitleCard(card, onClick = { onOpen(card) }, showRt = state.filters.sort == "rt", modifier = if (i == 0) Modifier.focusRequester(firstResult).focusRequester(contentFocus) else Modifier)
+                TitleCard(card, onClick = { onOpen(card) }, showRt = state.filters.sort == "rt", modifier = (if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
+                    .then(if (i == lastFocused.coerceAtMost(state.results.size - 1)) Modifier.focusRequester(contentFocus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) lastFocused = i })
                 // Near the end of what's loaded: fetch the next page.
                 if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
             }
