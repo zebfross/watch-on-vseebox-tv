@@ -139,7 +139,20 @@ fun TitlePage(
                             Modifier.width(250.dp).aspectRatio(2f / 3f)
                                 .shadow(24.dp, Rounded, ambientColor = Ember.primaryContainer, spotColor = Ember.primaryContainer)
                                 .clip(Rounded),
-                        ) { Poster(card, 500, Modifier.fillMaxSize()) }
+                        ) {
+                            Poster(card, 500, Modifier.fillMaxSize())
+                            // The trailer, on the poster: clearly not "watch the
+                            // title" (those are the buttons on the right). Left
+                            // from them reaches it.
+                            detail?.trailer?.let { id ->
+                                EmberButton(
+                                    "Watch trailer",
+                                    onClick = { say(playTrailer(context, id)) },
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).then(endOfPage),
+                                    icon = Icons.PLAY_CIRCLE,
+                                )
+                            }
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Chip(if (card.isShow) "Series" else "Movie", color = Ember.primary)
@@ -190,15 +203,6 @@ fun TitlePage(
                                     modifier = (if (apps.isEmpty()) Modifier.focusRequester(firstButton) else Modifier).then(endOfPage),
                                     icon = if (saved) Icons.WATCHLISTS else Icons.SAVE,
                                 )
-                                detail?.trailer?.let { id ->
-                                    EmberButton(
-                                        // With two apps' buttons there's room for its icon only.
-                                        if (apps.size >= 2) "" else "Trailer",
-                                        onClick = { say(playTrailer(context, id)) },
-                                        modifier = endOfPage,
-                                        icon = Icons.PLAY_CIRCLE,
-                                    )
-                                }
                             }
                             if (detail != null && apps.isEmpty()) {
                                 Text("Not in Heat VOD or VOD Ultra right now.", style = EmberType.bodySm, color = Ember.outline)
