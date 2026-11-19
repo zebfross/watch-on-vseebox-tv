@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The side-by-side test build's banner (-PemberSideBySide): amber, to tell it from the real one. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#0A0E16" android:pathData="M0,0h320v180h-320z"/>
+    <path android:fillColor="#F59E0B"
+        android:pathData="M40,58h52a8,8 0 0 1 8,8v52a8,8 0 0 1 -8,8h-52a8,8 0 0 1 -8,-8v-52a8,8 0 0 1 8,-8z"/>
+    <path android:fillColor="#0A0E16"
+        android:pathData="M66,68c3,8 13,14 13,27a13,13 0 0 1 -26,0c0,-6 2,-10 6,-13c0,5 2,7 5,8c-2,-8 1,-16 2,-22z"/>
+    <!-- "EMBER" set in simple strokes -->
+    <path android:strokeColor="#FBBF24" android:strokeWidth="7" android:strokeLineCap="square"
+        android:pathData="M140,68h-22v46h22 M118,91h18 M152,114v-46l14,24l14,-24v46 M194,68v46h14a11,11 0 0 0 0,-23h-14 M194,91h12a11,11 0 0 0 0,-23h-12 M246,68h-22v46h22 M224,91h18 M258,114v-46h14a11,11 0 0 1 0,23h-14 M270,91l12,23"/>
+</vector>

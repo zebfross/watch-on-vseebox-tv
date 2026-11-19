@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         PlayListenerService.emberInFront = true
+        app.ember.tv.launch.HeatVodLaunchActivity.stopNudging()
     }
 
     override fun onPause() {

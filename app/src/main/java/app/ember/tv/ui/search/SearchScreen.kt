@@ -14,6 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,6 +182,39 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
     // menu) returns to it, not to the search box, whose keyboard is a pain
     // to close with a remote. The first title until one is picked.
     var lastFocused by remember { mutableStateOf(0) }
+    // Up and Down go to the title straight above or below. Left to Compose,
+    // a row that isn't on screen yet has only its first title laid out, so
+    // Down always landed on that one. So: scroll it into view first if
+    // needed, then focus the title in the same column.
+    val grid = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val requesters = remember { HashMap<String, FocusRequester>() }
+    fun moveVertically(from: Int, down: Boolean): Boolean {
+        val info = grid.layoutInfo
+        val here = info.visibleItemsInfo.firstOrNull { it.index == from } ?: return false
+        val columns = info.visibleItemsInfo.count { it.row == here.row }
+            .coerceAtLeast(info.visibleItemsInfo.count { it.row == info.visibleItemsInfo.first().row })
+        val target = if (down) {
+            // A shorter last row: its last title, if this column has none.
+            if (from + columns < state.results.size) from + columns
+            else if ((state.results.size - 1) / columns > from / columns) state.results.size - 1
+            else return true  // the last row: stay
+        } else {
+            from - columns
+        }
+        if (target < 0) return false  // the top row: up to the filters, as before
+        val key = state.results[target].key
+        scope.launch {
+            if (info.visibleItemsInfo.none { it.index == target }) {
+                val step = here.size.height + info.mainAxisItemSpacing
+                grid.scrollBy(if (down) step.toFloat() else -step.toFloat())
+                withFrameNanos { }
+            }
+            // Focusing it scrolls the rest of it into view.
+            runCatching { requesters[key]?.requestFocus() }
+        }
+        return true
+    }
     Column(
         Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -201,10 +244,21 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 24.dp),
+            state = grid,
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
-                TitleCard(card, onClick = { onOpen(card) }, showRt = state.filters.sort == "rt", modifier = (if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
+                val requester = remember(card.key) { FocusRequester().also { requesters[card.key] = it } }
+                TitleCard(card, onClick = { onOpen(card) }, showRt = state.filters.sort == "rt", modifier = Modifier
+                    .onPreviewKeyEvent { e ->
+                        e.type == KeyEventType.KeyDown && when (e.key) {
+                            Key.DirectionDown -> moveVertically(i, down = true)
+                            Key.DirectionUp -> moveVertically(i, down = false)
+                            else -> false
+                        }
+                    }
+                    .focusRequester(requester)
+                    .then(if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
                     .then(if (i == lastFocused.coerceAtMost(state.results.size - 1)) Modifier.focusRequester(contentFocus) else Modifier)
                     .onFocusChanged { if (it.isFocused) lastFocused = i })
                 // Near the end of what's loaded: fetch the next page.

@@ -108,7 +108,13 @@ class HeatVodLaunchActivity : Activity() {
                 val again = android.content.Intent(first)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 val elapsed = android.os.SystemClock.uptimeMillis() - startedAt
-                NUDGES_AT_MS.forEachIndexed { i, at ->
+                // With "Display over other apps" Android lets us start
+                // activities any time, so keep at it for as long as a slow
+                // splash takes (22 s seen on a box, 2026-11-19); without it,
+                // only within its ~10 s allowance.
+                val schedule = if (android.provider.Settings.canDrawOverlays(this)) LONG_NUDGES_AT_MS else NUDGES_AT_MS
+                current = java.lang.ref.WeakReference(this)
+                schedule.forEachIndexed { i, at ->
                     handler.postDelayed({
                         try {
                             startActivity(again)
@@ -116,7 +122,7 @@ class HeatVodLaunchActivity : Activity() {
                         } catch (e: Exception) {
                             Log.w(TAG, "Heat VOD: couldn't bring the title back to the front", e)
                         }
-                        if (i == NUDGES_AT_MS.lastIndex) finish()
+                        if (i == schedule.lastIndex) finish()
                     }, (at - elapsed).coerceAtLeast(300L))
                 }
                 return
@@ -135,6 +141,7 @@ class HeatVodLaunchActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        if (current?.get() === this) current = null
         if (!opened) UltraAutopilot.onHeatVodHome = null
         super.onDestroy()
     }
@@ -158,6 +165,28 @@ class HeatVodLaunchActivity : Activity() {
          * (ms from the start). The last is near the end of Android's ~10 s.
          */
         private val NUDGES_AT_MS = listOf(3_500L, 5_000L, 9_000L)
+        /**
+         * With "Display over other apps" (no ~10 s limit): every 2 s for
+         * 30 s, so Heat VOD's home covers the title for 2 s at most, however
+         * long its splash takes. A nudge while the player is in front does
+         * nothing visible.
+         */
+        private val LONG_NUDGES_AT_MS = listOf(3_500L, 5_000L) + (7_000L..30_000L step 2_000L).toList()
+
+        /** The launch still nudging, if any. */
+        private var current: java.lang.ref.WeakReference<HeatVodLaunchActivity>? = null
+
+        /**
+         * Stop nudging: Ember is on screen again (the viewer came back to
+         * it), so they're done with that title or chose another.
+         */
+        fun stopNudging() {
+            current?.get()?.let { a ->
+                a.handler.removeCallbacksAndMessages(null)
+                a.finish()
+            }
+            current = null
+        }
         private const val TAG = "Ember"
     }
 }

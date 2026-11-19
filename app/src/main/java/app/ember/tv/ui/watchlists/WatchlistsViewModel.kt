@@ -20,6 +20,9 @@ data class WatchlistsState(
     val activeId: Int? = null,
     val titles: List<Card> = emptyList(),
     val titlesLoading: Boolean = false,
+    /** The list whose titles have come back (or failed to): until it's the
+     *  active one, an empty `titles` means "not here yet", not "empty". */
+    val titlesFor: Int? = null,
     /** The title shown in the spotlight: the last one focused in the rail. */
     val spotlight: Card? = null,
     val detail: TitleDetail? = null,
@@ -64,10 +67,10 @@ class WatchlistsViewModel(private val api: Api) : ViewModel() {
             runCatching { api.listTitles(listId) }
                 .onSuccess { titles ->
                     val keep = _state.value.spotlight?.takeIf { s -> titles.any { it.key == s.key } }
-                    _state.update { it.copy(titles = titles, titlesLoading = false) }
+                    _state.update { it.copy(titles = titles, titlesLoading = false, titlesFor = listId) }
                     focus(keep ?: titles.firstOrNull())
                 }
-                .onFailure { e -> _state.update { it.copy(titlesLoading = false, message = e.message) } }
+                .onFailure { e -> _state.update { it.copy(titlesLoading = false, titlesFor = listId, message = e.message) } }
         }
     }
 

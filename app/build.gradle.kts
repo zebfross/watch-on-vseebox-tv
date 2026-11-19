@@ -14,8 +14,8 @@ android {
         // TV boxes in the wild run old Android; Compose supports 21+.
         minSdk = 21
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
 
         // Where the app's API lives. Override per build with
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080
@@ -92,6 +92,13 @@ android {
                 resValue("string", "app_name", "Ember (Play)")
                 buildConfigField("String", "DEVICE_SUFFIX", "\", Play\"")
             }
+        }
+    }
+    // The side-by-side test build: an amber icon and banner instead of cyan,
+    // so it's easy to tell from the real Ember on the home screen.
+    if (sideBySide) {
+        sourceSets.getByName("play") {
+            res.srcDir("src/sideBySide/res")
         }
     }
     compileOptions {

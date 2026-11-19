@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.items
@@ -35,11 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.launch
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -175,30 +168,20 @@ private fun Content(
     onPrompt: (Prompt) -> Unit,
     onAddTitles: () -> Unit,
 ) {
-    // The page is taller than the screen. Rather than scrolling bit by bit,
-    // it has two resting places: the top (header and list tabs) while focus
-    // is up there, and "spotlight + titles" once focus moves down to them.
+    // The page scrolls; moving focus keeps the focused item on screen (the
+    // default). It used to jump between two fixed scroll positions and
+    // scroll each card into view itself, which fought the default and
+    // sometimes threw the page back to the top.
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    var lowerTop by remember { mutableStateOf(0) }
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 32.dp, end = 40.dp, top = 24.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(
-            Modifier.onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; scroll.animateScrollTo(0) } },
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Header(state, onNewList = { onPrompt(Prompt.NewList) }, onManage = { onPrompt(Prompt.Manage) })
             ListSwitcher(state.lists, state.activeId, contentFocus, onSelectList, onNewList = { onPrompt(Prompt.NewList) })
         }
-        Column(
-            Modifier
-                .onGloballyPositioned { lowerTop = it.positionInParent().y.toInt() }
-                // After a frame, so this wins over the default "scroll the focused item into view".
-                .onFocusChanged { if (it.hasFocus) scope.launch { withFrameNanos { }; scroll.animateScrollTo(lowerTop - 8) } },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val spot = state.spotlight
             if (spot != null) {
                 Spotlight(
@@ -332,16 +315,19 @@ private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (Wat
                     color = Ember.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.height(36.dp),
                 )
-                ScoreBadges(card)
+                // The same height whatever the title, so the titles below don't
+                // move as focus does: with or without scores, and before its
+                // details load (no Watch buttons yet). The Watch buttons are
+                // all one size (one app's used to be bigger).
+                Box(Modifier.height(20.dp), contentAlignment = Alignment.CenterStart) { ScoreBadges(card) }
                 val apps = watchApps(detail)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).height(40.dp)) {
                     apps.forEachIndexed { i, (app, quality) ->
                         EmberButton(
                             label = (if (i == 0 && apps.size == 1) "Watch on " else "") + app.label + (quality?.let { " · $it" } ?: ""),
                             onClick = { onWatch(app) },
                             icon = if (i == 0) Icons.PLAY else Icons.OPEN,
                             kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,
-                            large = i == 0 && apps.size == 1,
                         )
                     }
                     if (detail != null && apps.isEmpty()) {
@@ -371,7 +357,10 @@ private fun TitlesRail(
             }
             if (state.titles.isNotEmpty()) Stats(state.titles)
         }
-        if (state.titlesLoading && state.titles.isEmpty()) {
+        // Loading, not "This list is empty", until this list's titles have
+        // come back (before they're even asked for, too: just after the
+        // lists arrive).
+        if (state.titles.isEmpty() && (state.titlesLoading || state.titlesFor != state.activeId)) {
             Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
                 Text("Loading…", style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
             }
@@ -402,10 +391,6 @@ private fun TitlesRail(
                                 val i = row * columns + col
                                 key(card.key) {
                                     var focused by remember { mutableStateOf(false) }
-                                    // Rows below the screen: scroll the focused card into
-                                    // view (after a frame, once the spotlight has updated).
-                                    val bring = remember { BringIntoViewRequester() }
-                                    val scope = rememberCoroutineScope()
                                     TitleCard(
                                         card = card,
                                         badge = "#${i + 1}",
@@ -414,13 +399,11 @@ private fun TitlesRail(
                                         onLongClick = { onRemove(card) },
                                         modifier = Modifier
                                             .width(cardWidth)
-                                            .bringIntoViewRequester(bring)
                                             .onFocusChanged {
                                                 focused = it.isFocused
                                                 if (it.isFocused) {
                                                     onFocus(card)
                                                     if (row >= shown - 2) shown = minOf(rows.size, shown + 3)
-                                                    if (row > 0) scope.launch { withFrameNanos { }; bring.bringIntoView() }
                                                 }
                                             },
                                     )
