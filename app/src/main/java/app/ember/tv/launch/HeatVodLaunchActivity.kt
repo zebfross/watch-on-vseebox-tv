@@ -86,8 +86,8 @@ class HeatVodLaunchActivity : Activity() {
      * [nudge]: we opened it after a fixed wait, without knowing whether Heat
      * VOD's splash had finished. When it hadn't (a slow first start), the
      * splash then puts Heat VOD's home screen on top of the title, which goes
-     * on loading, even playing, underneath. So, near the end of the time
-     * Android lets us start activities, we ask for the same screen again with
+     * on loading, even playing, underneath. So, a couple of times before
+     * Android stops letting us start activities, we ask for the same screen with
      * REORDER_TO_FRONT: that brings the existing one back to the front
      * (Heat VOD's player ignores the repeat intent), or does nothing visible
      * if it's in front already.
@@ -107,16 +107,18 @@ class HeatVodLaunchActivity : Activity() {
             if (nudge) {
                 val again = android.content.Intent(first)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                val wait = (NUDGE_AT_MS - (android.os.SystemClock.uptimeMillis() - startedAt)).coerceAtLeast(500L)
-                handler.postDelayed({
-                    try {
-                        startActivity(again)
-                        Log.i(TAG, "Heat VOD: brought the title back to the front (in case its home covered it)")
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Heat VOD: couldn't bring the title back to the front", e)
-                    }
-                    finish()
-                }, wait)
+                val elapsed = android.os.SystemClock.uptimeMillis() - startedAt
+                NUDGES_AT_MS.forEachIndexed { i, at ->
+                    handler.postDelayed({
+                        try {
+                            startActivity(again)
+                            Log.i(TAG, "Heat VOD: brought the title back to the front (in case its home covered it)")
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Heat VOD: couldn't bring the title back to the front", e)
+                        }
+                        if (i == NUDGES_AT_MS.lastIndex) finish()
+                    }, (at - elapsed).coerceAtLeast(300L))
+                }
                 return
             }
         } catch (e: Exception) {
@@ -151,8 +153,11 @@ class HeatVodLaunchActivity : Activity() {
         private const val READY_DELAY_MS = 400L
         /** Watching for it, the longest we wait (within Android's ~10 s). */
         private const val WATCHED_MAX_WAIT_MS = 8_000L
-        /** Without the autopilot: when we bring the title back to the front. */
-        private const val NUDGE_AT_MS = 9_000L
+        /**
+         * Without the autopilot: when we bring the title back to the front
+         * (ms from the start). The last is near the end of Android's ~10 s.
+         */
+        private val NUDGES_AT_MS = listOf(3_500L, 5_000L, 9_000L)
         private const val TAG = "Ember"
     }
 }
