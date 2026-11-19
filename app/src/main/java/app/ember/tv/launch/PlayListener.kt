@@ -29,11 +29,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 
 /**
- * Play on TV: while signed in, asks the site every few seconds for a title
- * sent from the website (server/tv_play.gleam) and opens it, whatever is on
- * screen. A foreground service, so Android keeps it running with Ember
+ * Play on TV: while signed in, asks the site for a title sent from the
+ * website (server/tv_play.gleam) and opens it, whatever is on screen. Each
+ * request is held by the site up to [WAIT_S] until a title is sent (long
+ * polling), then Ember asks again: titles arrive at once, with a request
+ * every 25 s instead of every 3. A foreground service, so Android keeps it running with Ember
  * closed; started when Ember opens and when the box boots.
  *
  * Opening another app from the background needs "Display over other apps"
@@ -52,15 +57,34 @@ class PlayListenerService : Service() {
         return START_STICKY
     }
 
+    /** Whether a title can be opened now (said with each request). */
+    private fun ready() = emberInFront || canOpenFromBackground(this)
+
     private suspend fun listen() {
         val app = application as EmberApp
         while (scope.isActive) {
             if (!app.session.signedIn.value) { stopSelf(); return }
-            // A dropped connection or a box waking up: just ask again next time.
-            runCatching { app.api.nextPlay(ready = emberInFront || canOpenFromBackground(this)) }
+            val ready = ready()
+            val started = System.currentTimeMillis()
+            // The held request, dropped if whether we can open titles changes
+            // meanwhile (Ember came on screen, or left it): the site has to
+            // know at once, so ask again.
+            val outcome = coroutineScope {
+                val ask = async { runCatching { app.api.nextPlay(ready, WAIT_S) } }
+                val changed = async { while (ready() == ready) delay(500); null }
+                select<Result<PlayRequest?>?> {
+                    ask.onAwait { it }
+                    changed.onAwait { it }
+                }.also { ask.cancel(); changed.cancel() }
+            } ?: continue
+            outcome
                 .onSuccess { p -> lastReached.value = System.currentTimeMillis(); lastProblem.value = null; if (p != null) open(app, p) }
                 .onFailure { Log.d(TAG, "next play: ${it.message}"); lastProblem.value = it.message ?: "No connection." }
-            delay(POLL_MS)
+            // Ask again at once after a held request; a quick answer with
+            // nothing (an error, or a site that doesn't hold) waits a little.
+            if (outcome.isFailure || (outcome.getOrNull() == null && System.currentTimeMillis() - started < 2_000)) {
+                delay(if (outcome.isFailure) RETRY_MS else POLL_MS)
+            }
         }
     }
 
@@ -118,6 +142,10 @@ class PlayListenerService : Service() {
         private const val CHANNEL = "play_on_tv"
         private const val NOTIFICATION_ID = 1
         private const val POLL_MS = 3_000L
+        /** How long the site holds each request (its tv_play.max_wait). */
+        private const val WAIT_S = 25
+        /** After a failed request (no connection, box waking up). */
+        private const val RETRY_MS = 5_000L
 
         /** When the site last answered (ms), and what went wrong since, for Settings. */
         val lastReached = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)

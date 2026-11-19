@@ -37,6 +37,8 @@ class Api(private val session: Session) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
     private val jsonType = "application/json".toMediaType()
+    /** For Play on TV's held requests (up to 25 s, plus the network): a longer read timeout. */
+    private val longPoll = http.newBuilder().readTimeout(45, TimeUnit.SECONDS).build()
 
     // ---- account -----------------------------------------------------------
 
@@ -117,10 +119,15 @@ class Api(private val session: Session) {
      * whether it can open a title now. When it can't, the site holds the
      * request (and says why) until it can.
      */
-    suspend fun nextPlay(ready: Boolean): PlayRequest? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}").get()
+    /**
+     * The next title sent to this TV, or null. With [waitS], the site holds
+     * the request until one is sent or that many seconds pass (long
+     * polling). Cancelling the coroutine cancels the request.
+     */
+    suspend fun nextPlay(ready: Boolean, waitS: Int = 0): PlayRequest? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}&wait=$waitS").get()
         session.token?.let { req.header("Authorization", "Bearer $it") }
-        http.newCall(req.build()).execute().use { res ->
+        longPoll.newCall(req.build()).await().use { res ->
             val text = res.body?.string().orEmpty()
             when {
                 res.code == 204 -> null
@@ -221,3 +228,17 @@ class Api(private val session: Session) {
         return ApiException(status, message ?: "Request failed ($status).")
     }
 }
+
+/** Runs the call; cancelling the coroutine cancels it (a held request ends at once). */
+private suspend fun okhttp3.Call.await(): okhttp3.Response =
+    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) {
+                if (!cont.isCancelled) cont.resumeWith(Result.failure(e))
+            }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                cont.resumeWith(Result.success(response))
+            }
+        })
+    }
