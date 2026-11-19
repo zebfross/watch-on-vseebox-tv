@@ -72,6 +72,8 @@ android {
         }
         create("play") {
             dimension = "store"
+            // Play's automatic protection (its installer check) needs 24+.
+            minSdk = 24
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "AUTOPILOT", "false")
             buildConfigField("String", "STORE", "\"play\"")
