@@ -28,8 +28,12 @@ import android.util.Log
 class HeatVodLaunchActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
 
+    /** When this launch started (Android's ~10 s allowance counts from here). */
+    private var startedAt = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startedAt = android.os.SystemClock.uptimeMillis()
         if (savedInstanceState != null) { finish(); return }
         val id = intent.getStringExtra(EXTRA_ID)
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
@@ -65,7 +69,7 @@ class HeatVodLaunchActivity : Activity() {
             return
         }
         if (inFront == null) {
-            handler.postDelayed({ open(first, detail, title) }, WatchLauncher.SPLASH_WAIT_MS)
+            handler.postDelayed({ open(first, detail, title, nudge = true) }, WatchLauncher.SPLASH_WAIT_MS)
         } else {
             // As soon as Heat VOD's home screen shows; or, if we never see
             // it, while Android still lets us (about 10 s from our start).
@@ -76,14 +80,45 @@ class HeatVodLaunchActivity : Activity() {
 
     private var opened = false
 
-    /** Opens [first] (once), falling back to the title page, then search. */
-    private fun open(first: android.content.Intent, detail: android.content.Intent, title: String) {
+    /**
+     * Opens [first] (once), falling back to the title page, then search.
+     *
+     * [nudge]: we opened it after a fixed wait, without knowing whether Heat
+     * VOD's splash had finished. When it hadn't (a slow first start), the
+     * splash then puts Heat VOD's home screen on top of the title, which goes
+     * on loading, even playing, underneath. So, near the end of the time
+     * Android lets us start activities, we ask for the same screen again with
+     * REORDER_TO_FRONT: that brings the existing one back to the front
+     * (Heat VOD's player ignores the repeat intent), or does nothing visible
+     * if it's in front already.
+     */
+    private fun open(
+        first: android.content.Intent,
+        detail: android.content.Intent,
+        title: String,
+        nudge: Boolean = false,
+    ) {
         if (opened) return
         opened = true
         UltraAutopilot.onHeatVodHome = null
         handler.removeCallbacksAndMessages(null)
         try {
             startActivity(first)
+            if (nudge) {
+                val again = android.content.Intent(first)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                val wait = (NUDGE_AT_MS - (android.os.SystemClock.uptimeMillis() - startedAt)).coerceAtLeast(500L)
+                handler.postDelayed({
+                    try {
+                        startActivity(again)
+                        Log.i(TAG, "Heat VOD: brought the title back to the front (in case its home covered it)")
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Heat VOD: couldn't bring the title back to the front", e)
+                    }
+                    finish()
+                }, wait)
+                return
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Heat VOD refused ${first.component?.shortClassName}; trying its title page", e)
             try {
@@ -116,6 +151,8 @@ class HeatVodLaunchActivity : Activity() {
         private const val READY_DELAY_MS = 400L
         /** Watching for it, the longest we wait (within Android's ~10 s). */
         private const val WATCHED_MAX_WAIT_MS = 8_000L
+        /** Without the autopilot: when we bring the title back to the front. */
+        private const val NUDGE_AT_MS = 9_000L
         private const val TAG = "Ember"
     }
 }

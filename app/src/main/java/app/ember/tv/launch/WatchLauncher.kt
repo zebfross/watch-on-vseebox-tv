@@ -58,7 +58,9 @@ object WatchLauncher {
     // Without the accessibility service to tell us when Heat VOD is ready:
     // its splash takes about 2 s on a vSeeBox; this leaves room for slower
     // connections. (It was 7 s.)
-    private const val SPLASH_TO_DETAIL_MS = 4_500L
+    // (Testing: -PemberSplashWaitMs=300 forces the race the nudge in
+    // HeatVodLaunchActivity fixes.)
+    private val SPLASH_TO_DETAIL_MS = app.ember.tv.BuildConfig.HEAT_SPLASH_WAIT_MS
     private const val TAG = "Ember"
 
     fun isInstalled(context: Context, pkg: String): Boolean = try {
@@ -157,7 +159,7 @@ object WatchLauncher {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    internal const val SPLASH_WAIT_MS = SPLASH_TO_DETAIL_MS
+    internal val SPLASH_WAIT_MS = SPLASH_TO_DETAIL_MS
 
     /** Fallback: Heat VOD's search screen, with the title typed in. */
     fun searchInHeatVod(context: Context, title: String): Boolean = try {

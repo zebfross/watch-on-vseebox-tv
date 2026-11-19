@@ -14,13 +14,17 @@ android {
         // TV boxes in the wild run old Android; Compose supports 21+.
         minSdk = 21
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
 
         // Where the app's API lives. Override per build with
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080
         val api = (project.findProperty("emberApi") as String?) ?: "https://watchonvseebox.com"
         buildConfigField("String", "API_BASE", "\"$api\"")
+        // Heat VOD's splash, without the autopilot to watch it: how long we
+        // wait before opening the title (ms). Override only for testing.
+        val splashWait = (project.findProperty("emberSplashWaitMs") as String?) ?: "4500"
+        buildConfigField("long", "HEAT_SPLASH_WAIT_MS", "${splashWait}L")
         // Plain HTTP only for a build pointed at an http:// server (the local
         // dev one); every other build is HTTPS-only.
         manifestPlaceholders["cleartext"] = api.startsWith("http://").toString()
