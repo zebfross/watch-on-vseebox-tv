@@ -470,10 +470,13 @@ private fun UpdateSetting(api: Api) {
 
 /**
  * Support (donate): when the site has a Support page (DONATE_URL), a QR code
- * to open it on a phone, since paying on a TV is no fun. Nothing otherwise.
+ * to open it on a phone, since paying on a TV is no fun. Nothing otherwise,
+ * and never in the Play Store build: Google Play's payments policy doesn't
+ * allow pointing to donations outside its billing.
  */
 @Composable
 private fun SupportSection(api: Api) {
+    if (BuildConfig.STORE == "play") return
     var url by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { url = runCatching { api.meta().donateUrl }.getOrNull() }
     val link = url ?: return

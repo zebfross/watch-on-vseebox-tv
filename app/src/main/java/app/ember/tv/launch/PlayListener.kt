@@ -57,7 +57,7 @@ class PlayListenerService : Service() {
         while (scope.isActive) {
             if (!app.session.signedIn.value) { stopSelf(); return }
             // A dropped connection or a box waking up: just ask again next time.
-            runCatching { app.api.nextPlay() }
+            runCatching { app.api.nextPlay(ready = emberInFront || canOpenFromBackground(this)) }
                 .onSuccess { p -> lastReached.value = System.currentTimeMillis(); lastProblem.value = null; if (p != null) open(app, p) }
                 .onFailure { Log.d(TAG, "next play: ${it.message}"); lastProblem.value = it.message ?: "No connection." }
             delay(POLL_MS)
@@ -74,6 +74,18 @@ class PlayListenerService : Service() {
         // VOD Ultra: the autopilot looks for it on the title page.
         val ultraEpisode = if (target == WatchApp.VodUltra && p.season != null && p.episode != null) p.season to p.episode else null
         val what = if (episode != null || ultraEpisode != null) "${p.title.title} · S${p.season} E${p.episode}" else p.title.title
+        // Without "Display over other apps", Android quietly blocks opening
+        // anything while Ember isn't on screen: say so, and how to fix it.
+        if (!emberInFront && !canOpenFromBackground(this)) {
+            Log.w(TAG, "Play on TV: can't open “$what” (Ember isn't allowed over other apps)")
+            Toast.makeText(
+                this,
+                "Ember couldn't open “$what”: it needs permission to open titles while another app is on screen. " +
+                    "Open Ember to allow it (Settings → Play on TV).",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
         watch(this, p.title, target, episode, ultraEpisode)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
@@ -123,6 +135,9 @@ class PlayListenerService : Service() {
         fun stop(context: Context) {
             context.stopService(Intent(context, PlayListenerService::class.java))
         }
+
+        /** Ember's own screen is showing (MainActivity resumed). */
+        @Volatile var emberInFront = false
 
         /** Whether titles can open while another app is on screen. */
         fun canOpenFromBackground(context: Context): Boolean =

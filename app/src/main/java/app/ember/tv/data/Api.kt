@@ -113,10 +113,12 @@ class Api(private val session: Session) {
 
     /**
      * Anything sent to this TV from the website's "Play on TV"? Null when
-     * not (204). Asking also tells the site this TV is on.
+     * not (204). Asking also tells the site this TV is on, and [ready]:
+     * whether it can open a title now. When it can't, the site holds the
+     * request (and says why) until it can.
      */
-    suspend fun nextPlay(): PlayRequest? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("$base/api/tv/next").get()
+    suspend fun nextPlay(ready: Boolean): PlayRequest? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}").get()
         session.token?.let { req.header("Authorization", "Bearer $it") }
         http.newCall(req.build()).execute().use { res ->
             val text = res.body?.string().orEmpty()

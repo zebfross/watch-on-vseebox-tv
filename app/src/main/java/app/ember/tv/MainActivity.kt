@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import app.ember.tv.data.Api
 import app.ember.tv.data.Card
 import app.ember.tv.launch.PlayListenerService
+import app.ember.tv.ui.account.PlayOnTvPermissionDialog
+import app.ember.tv.ui.account.PlayOnTvPrompt
 import app.ember.tv.ui.title.TitlePage
 import app.ember.tv.data.Session
 import app.ember.tv.ui.AppShell
@@ -54,6 +56,18 @@ class EmberApp : Application() {
 }
 
 class MainActivity : ComponentActivity() {
+    // Play on TV can only open titles from here while Ember is on screen,
+    // unless it may display over other apps (PlayListener.kt).
+    override fun onResume() {
+        super.onResume()
+        PlayListenerService.emberInFront = true
+    }
+
+    override fun onPause() {
+        PlayListenerService.emberInFront = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as EmberApp
@@ -93,8 +107,12 @@ private fun Main(app: EmberApp) {
     // Signing in or out changes what's shown: lists, and adult titles in
     // results (shown signed in only, as on the site).
     var firstRun by remember { mutableStateOf(true) }
+    // Play on TV needs "Display over other apps": ask once signed in.
+    var askPlayOnTv by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
     LaunchedEffect(signedIn) {
         if (signedIn) signingIn = false
+        if (signedIn && PlayOnTvPrompt.due(ctx, justSignedIn = !firstRun)) askPlayOnTv = true
         if (firstRun) { firstRun = false; return@LaunchedEffect }
         search.reload()
         if (signedIn) watchlists.refresh()
@@ -171,6 +189,8 @@ private fun Main(app: EmberApp) {
     // any, shows over everything (update/UpdatePrompt.kt).
     LaunchedEffect(Unit) { Updater.check(app.api, quiet = true) }
     UpdatePrompt()
+
+    if (askPlayOnTv && !signingIn) PlayOnTvPermissionDialog(onDone = { askPlayOnTv = false })
 
     if (signingIn) {
         androidx.compose.ui.window.Dialog(
