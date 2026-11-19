@@ -85,7 +85,7 @@ private fun Brand() {
         }
         Column {
             Text("Ember", style = EmberType.headlineMd, color = Ember.primary)
-            Text("Works with Heat VOD and VOD Ultra", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+            Text(app.ember.tv.BuildConfig.TAGLINE, style = EmberType.labelMd, color = Ember.onSurfaceVariant)
         }
     }
 }

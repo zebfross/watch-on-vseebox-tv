@@ -28,6 +28,11 @@ class Api(private val session: Session) {
     private val base = BuildConfig.API_BASE.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val http = OkHttpClient.Builder()
+        // Which build this is ("play" or "sideload"): the server leaves
+        // adult titles out for the Play Store build.
+        .addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("X-Ember-Store", BuildConfig.STORE).build())
+        }
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

@@ -208,7 +208,7 @@ private fun Brand() {
                 },
                 style = EmberType.headlineSm,
             )
-            Text("WORKS WITH HEAT VOD", style = EmberType.labelSm.copy(fontSize = 8.sp), color = Ember.onSurfaceVariant)
+            Text(app.ember.tv.BuildConfig.SIDEBAR_TAGLINE.uppercase(), style = EmberType.labelSm.copy(fontSize = 8.sp), color = Ember.onSurfaceVariant)
         }
     }
 }

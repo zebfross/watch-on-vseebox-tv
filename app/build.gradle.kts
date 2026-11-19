@@ -7,13 +7,13 @@ plugins {
 
 android {
     namespace = "app.ember.tv"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.ember.tv"
         // TV boxes in the wild run old Android; Compose supports 21+.
         minSdk = 21
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
 
@@ -21,6 +21,9 @@ android {
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080
         val api = (project.findProperty("emberApi") as String?) ?: "https://watchonvseebox.com"
         buildConfigField("String", "API_BASE", "\"$api\"")
+        // Plain HTTP only for a build pointed at an http:// server (the local
+        // dev one); every other build is HTTPS-only.
+        manifestPlaceholders["cleartext"] = api.startsWith("http://").toString()
         // Added to this TV's name ("Ember TV (model, Play)"): a second copy
         // on the same box needs its own, or signing it in replaces the
         // first one's key.
@@ -63,11 +66,18 @@ android {
             isDefault = true
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "AUTOPILOT", "true")
+            buildConfigField("String", "STORE", "\"sideload\"")
+            buildConfigField("String", "TAGLINE", "\"Works with Heat VOD and VOD Ultra\"")
+            buildConfigField("String", "SIDEBAR_TAGLINE", "\"Works with Heat VOD\"")
         }
         create("play") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "AUTOPILOT", "false")
+            buildConfigField("String", "STORE", "\"play\"")
+            // Under the logo: neutral in the store build (reviewers see it first).
+            buildConfigField("String", "TAGLINE", "\"Your movie & TV guide\"")
+            buildConfigField("String", "SIDEBAR_TAGLINE", "\"Your movie & TV guide\"")
             // For comparing the two on one box (testing only):
             // ./gradlew assemblePlayRelease -PemberSideBySide installs as
             // its own app, "Ember (Play)", beside the website one.
