@@ -284,6 +284,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 Row("Server", siteHost)
                 Row("Version", BuildConfig.VERSION_NAME)
             }
+            HeatVodStartSetting()
             if (email == null) {
                 EmberButton("Sign in", onSignIn, icon = Icons.PERSON, kind = ButtonKind.Primary)
                 Text(
@@ -389,6 +390,46 @@ private fun PlayOnTvSetting() {
                 style = EmberType.bodySm, color = Ember.outline,
             )
         }
+    }
+}
+
+/**
+ * Usage access, so a title opens only once Heat VOD has finished starting
+ * (launch/HeatVodReady.kt): on, or how to turn it on. Shown only with Heat
+ * VOD on the box.
+ */
+@Composable
+private fun HeatVodStartSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (!app.ember.tv.launch.WatchLauncher.isInstalled(context, app.ember.tv.launch.WatchLauncher.HEAT_VOD)) return
+    val ready = app.ember.tv.launch.HeatVodReady
+    var on by remember { mutableStateOf(ready.hasAccess(context)) }
+    var noScreen by remember { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) on = ready.hasAccess(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Column(
+        Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).then(if (on) Modifier.focusCard() else Modifier).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Open Heat VOD", style = EmberType.titleMd, color = Ember.onSurface)
+        Text(
+            if (on) "On: a smoother experience when playing titles in the Heat VOD app."
+            else "Allows a smoother experience when playing titles in the Heat VOD app.",
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        if (!on) EmberButton("Allow", {
+            noScreen = !ready.askForAccess(context)
+        }, icon = Icons.OPEN)
+        if (noScreen) Text(
+            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Usage access → Ember.",
+            style = EmberType.bodySm, color = Ember.outline,
+        )
     }
 }
 

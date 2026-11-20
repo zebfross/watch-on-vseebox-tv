@@ -43,7 +43,10 @@ with the debug key for now.
 - **Heat VOD launch** (`launch/`): Heat VOD's exported `DetailActivity` takes a
   `load_datas` parcel of its own `com.chuangkevideo.bean.Movie` (kept by name
   in ProGuard). Heat VOD has to sign in through its splash first, so we start
-  the splash, then the title page 7 s later. That second start happens from the
+  the splash, then the title once Heat VOD's home screen is up. Ember sees
+  that with Usage access (`launch/HeatVodReady.kt`), asked for the first time
+  a Heat VOD title is played (Not now: never again); without it, the title
+  opens a fixed 4.5 s after the splash. That second start happens from the
   background, which Android 10+ blocks except within ~10 s of the app's own
   activity starting, so each launch goes through a fresh invisible
   `HeatVodLaunchActivity`. Fallback: Heat VOD's search with the title typed in.
