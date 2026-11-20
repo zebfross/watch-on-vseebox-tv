@@ -102,6 +102,8 @@ fun TitlePage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val trailerFocus = remember { FocusRequester() }
+    // The trailer playing in Ember's own player (TrailerPlayer), if any.
+    var trailer by remember { mutableStateOf<String?>(null) }
     var detail by remember(card.key) { mutableStateOf<TitleDetail?>(null) }
     var seasons by remember(card.key) { mutableStateOf<List<Season>>(emptyList()) }
     // VOD Ultra episodes are played by the autopilot, when it's on.
@@ -126,6 +128,14 @@ fun TitlePage(
     }
 
     fun say(text: String?) { text?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    trailer?.let { id ->
+        TrailerPlayer(
+            youtubeId = id,
+            onClose = { trailer = null; runCatching { trailerFocus.requestFocus() } },
+            // Its owner doesn't allow it on other sites: the YouTube app, as before.
+            onCantEmbed = { trailer = null; say(playTrailer(context, id)) },
+        )
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -152,7 +162,7 @@ fun TitlePage(
                             detail?.trailer?.let { id ->
                                 EmberButton(
                                     "Watch trailer",
-                                    onClick = { say(playTrailer(context, id)) },
+                                    onClick = { trailer = id },
                                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
                                         .focusRequester(trailerFocus).then(endOfPage),
                                     icon = Icons.PLAY_CIRCLE,

@@ -32,8 +32,13 @@
         android:theme="@style/Theme.Ember"
         android:usesCleartextTraffic="${cleartext}">
 
+        <!-- singleTop: the launcher starts Ember with CLEAR_TOP, which, with the
+             standard launch mode, destroyed and rebuilt this screen, so coming
+             back (after a trailer in YouTube, or a title in Heat VOD) lost your
+             place. singleTop keeps it: the launch reaches it as a new intent. -->
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTop"
             android:exported="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode">
