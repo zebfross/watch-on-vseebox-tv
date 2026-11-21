@@ -55,6 +55,7 @@ import app.ember.tv.ui.theme.EmberType
 enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.HOME),
     Watchlists("Watchlists", Icons.WATCHLISTS),
+    Live("Live TV", Icons.TV),
     Settings("Settings", Icons.SETTINGS),
 }
 

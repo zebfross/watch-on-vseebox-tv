@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Stars
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tv
@@ -42,6 +43,7 @@ import androidx.tv.material3.LocalContentColor
 @Suppress("DEPRECATION")
 object Icons {
     val STAR = M.Filled.Star
+    val STAR_OUTLINE = M.Outlined.StarBorder
     val PLAY = M.Filled.PlayArrow
     val PLAY_CIRCLE = M.Outlined.PlayCircle
     val ADD = M.Outlined.Add

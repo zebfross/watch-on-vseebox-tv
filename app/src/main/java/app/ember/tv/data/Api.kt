@@ -125,7 +125,7 @@ class Api(private val session: Session) {
      * polling). Cancelling the coroutine cancels the request.
      */
     suspend fun nextPlay(ready: Boolean, waitS: Int = 0): PlayRequest? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}&wait=$waitS").get()
+        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}&wait=$waitS&live=1").get()
         session.token?.let { req.header("Authorization", "Bearer $it") }
         longPoll.newCall(req.build()).await().use { res ->
             val text = res.body?.string().orEmpty()
@@ -186,6 +186,44 @@ class Api(private val session: Session) {
             .build()
         return call(Request.Builder().url(url).get())
     }
+
+    // ---- live TV -----------------------------------------------------------
+
+    /**
+     * Channels with what's on now and next (the public API, the same guide as
+     * the site's Live TV). [category] is a slug ("sports"); [channels] limits
+     * it to those slugs (the starred ones); [query] matches a channel's name,
+     * number or call sign, or a program on in the next 3 hours ("football").
+     * Pages hold up to 200.
+     */
+    suspend fun liveNow(
+        category: String? = null,
+        channels: List<String>? = null,
+        query: String? = null,
+        /** Also each channel's schedule for a grid this many hours wide. */
+        hours: Int? = null,
+        page: Int = 1,
+        perPage: Int = 100,
+    ): LiveNowResponse {
+        val url = "$base/api/v1/live/now".toHttpUrl().newBuilder()
+            .apply {
+                category?.let { addQueryParameter("category", it) }
+                channels?.let { addQueryParameter("channels", it.joinToString(",")) }
+                query?.trim()?.takeIf { it.isNotEmpty() }?.let { addQueryParameter("q", it) }
+                hours?.let { addQueryParameter("hours", it.toString()) }
+                addQueryParameter("page", page.toString())
+                addQueryParameter("per_page", perPage.toString())
+            }
+            .build()
+        return call(Request.Builder().url(url).get())
+    }
+
+    /** The channels starred on the site (signed in only). */
+    suspend fun favoriteChannels(): List<String> = get<FavoriteChannels>("/api/favorites/channels").channels
+
+    /** Stars a channel (or unstars it); the starred list after, in order. Same list as the site's. */
+    suspend fun starChannel(slug: String, on: Boolean): List<String> =
+        send<FavoriteChannels>(if (on) "PUT" else "DELETE", "/api/favorites/channels/$slug").channels
 
     // ---- plumbing ----------------------------------------------------------
 

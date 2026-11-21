@@ -35,6 +35,8 @@ import app.ember.tv.ui.Screen
 import app.ember.tv.ui.account.SettingsScreen
 import app.ember.tv.ui.account.SignInNeeded
 import app.ember.tv.ui.account.SignInScreen
+import app.ember.tv.ui.live.LiveScreen
+import app.ember.tv.ui.live.LiveViewModel
 import app.ember.tv.ui.search.SearchScreen
 import app.ember.tv.ui.search.SearchViewModel
 import app.ember.tv.ui.theme.EmberTheme
@@ -99,6 +101,9 @@ private fun Main(app: EmberApp) {
     val contentFocus = remember(screen) { FocusRequester() }
     val watchlists: WatchlistsViewModel = viewModel { WatchlistsViewModel(app.api) }
     val search: SearchViewModel = viewModel { SearchViewModel(app.api) }
+    val live: LiveViewModel = viewModel { LiveViewModel(app.api) }
+    // Live TV's Starred filter: the channels starred on the site.
+    LaunchedEffect(signedIn) { live.setSignedIn(signedIn) }
     // The title page (full screen) over whichever screen opened it.
     var openTitle by remember { mutableStateOf<Card?>(null) }
     // The screen was switched by highlighting it in the menu (see AppShell).
@@ -122,8 +127,9 @@ private fun Main(app: EmberApp) {
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
 
     val hints = when (screen) {
-        Screen.Home -> listOf("◀▶▲▼" to "Navigate", "OK" to "Open", "BACK" to "Exit")
-        Screen.Watchlists -> listOf("◀▶▲▼" to "Navigate", "OK" to "Open / select", "HOLD OK" to "Remove title", "BACK" to "Home")
+        Screen.Home -> listOf("◀▶▲▼" to "Navigate", "OK" to "Open", "BACK" to "Top, then Exit")
+        Screen.Live -> listOf("◀▶▲▼" to "Navigate", "OK" to "Tune in", "HOLD OK" to "Star", "BACK" to "Top, then Home")
+        Screen.Watchlists -> listOf("◀▶▲▼" to "Navigate", "OK" to "Open / select", "HOLD OK" to "Remove title", "BACK" to "Top, then Home")
         Screen.Settings -> listOf("OK" to "Select", "BACK" to "Home")
     }
 
@@ -164,6 +170,7 @@ private fun Main(app: EmberApp) {
                 contentFocus, onSignIn = { signingIn = true },
             ) else WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
             Screen.Home -> SearchScreen(search, contentFocus, onOpen = { openTitle = it })
+            Screen.Live -> LiveScreen(live, contentFocus)
             Screen.Settings -> SettingsScreen(app.api, app.session, contentFocus, onSignIn = { signingIn = true })
         }
     }

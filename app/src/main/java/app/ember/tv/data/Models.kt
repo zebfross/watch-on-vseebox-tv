@@ -135,14 +135,17 @@ data class AppVersion(
 )
 
 /** A title sent from the website's "Play on TV" (GET /api/tv/next); with
- *  [season] and [episode], one episode of a show (Heat VOD). */
+ *  [season] and [episode], one episode of a show (Heat VOD). Or a live
+ *  [channel] instead of a title (app "live"): tuned in the Live app by its
+ *  number (Ember says it takes these with ?live=1). */
 @Serializable
 data class PlayRequest(
     val id: Int,
     val app: String,
-    val title: Card,
+    val title: Card? = null,
     val season: Int? = null,
     val episode: Int? = null,
+    val channel: LiveChannel? = null,
 )
 
 @Serializable
@@ -158,3 +161,53 @@ sealed interface PairStatus {
 /** GET /api/meta: what Ember uses of it. */
 @Serializable
 data class SiteMeta(@SerialName("donate_url") val donateUrl: String? = null)
+
+// ---- Live TV (GET /api/v1/live/now; server/api.gleam live_now) --------------
+
+/** A Heat Live channel. [number] is the one the Live apps tune to with the remote's digits. */
+@Serializable
+data class LiveChannel(
+    val number: Int? = null,
+    val name: String,
+    val slug: String,
+    val category: String = "",
+    val network: String? = null,
+    val market: String? = null,
+    @SerialName("call_sign") val callSign: String? = null,
+)
+
+/** A guide listing; times are UTC, ISO 8601 ("2026-11-21T00:00:00Z"). */
+@Serializable
+data class LiveProgram(
+    val title: String,
+    val start: String,
+    val end: String,
+    val description: String? = null,
+    val sports: Boolean = false,
+    /** In a [LiveSlot.schedule]: its title matches the search (the airing that found the channel). */
+    val match: Boolean = false,
+)
+
+@Serializable
+data class LiveSlot(
+    val channel: LiveChannel,
+    @SerialName("on_now") val onNow: LiveProgram? = null,
+    val next: LiveProgram? = null,
+    /** With `hours`: everything in the grid's window, in order. */
+    val schedule: List<LiveProgram> = emptyList(),
+)
+
+@Serializable
+data class LiveNowResponse(
+    /** With `hours`: the grid's window (UTC, from the current half hour). */
+    @SerialName("window_start") val windowStart: String? = null,
+    @SerialName("window_end") val windowEnd: String? = null,
+    val total: Int = 0,
+    val page: Int = 1,
+    @SerialName("per_page") val perPage: Int = 0,
+    val results: List<LiveSlot> = emptyList(),
+)
+
+/** GET /api/favorites/channels: the slugs of the channels starred on the site. */
+@Serializable
+data class FavoriteChannels(val channels: List<String> = emptyList())

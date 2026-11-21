@@ -27,6 +27,9 @@
     <queries>
         <package android:name="com.google.heatvod" />
         <package android:name="com.google.heatvodultra" />
+        <!-- Live TV: opened from the Live screen (launch/LiveLauncher.kt). -->
+        <package android:name="com.google.heatlivebackup" />
+        <package android:name="com.google.heatlive" />
     </queries>
 
     <application

@@ -299,6 +299,25 @@ fun runtimeText(minutes: Int): String = when {
     else -> "${minutes / 60}h %02dm".format(minutes % 60)
 }
 
+/**
+ * "▲ Top  BACK": shown over a long list while it's scrolled down, saying that
+ * BACK jumps back to the top (Live TV's guide, Home's results). Not focusable:
+ * on a remote, BACK is always to hand and a button would need scrolling to.
+ */
+@Composable
+fun TopPill(modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(20.dp)).background(Ember.surfaceHighest.copy(alpha = 0.95f))
+            .border(1.dp, Ember.outlineVariant, RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("▲ Top", style = EmberType.labelMd, color = Ember.onSurface)
+        Kbd("BACK")
+    }
+}
+
 /** A section label in the design's small-caps style. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {

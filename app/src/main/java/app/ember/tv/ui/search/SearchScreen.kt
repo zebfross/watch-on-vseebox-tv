@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +62,7 @@ import app.ember.tv.ui.components.Icon
 import app.ember.tv.ui.components.Icons
 import app.ember.tv.ui.components.SectionLabel
 import app.ember.tv.ui.components.TitleCard
+import app.ember.tv.ui.components.TopPill
 import app.ember.tv.ui.components.metaLine
 import app.ember.tv.ui.theme.Ember
 import app.ember.tv.ui.theme.EmberType
@@ -188,6 +191,19 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
     // needed, then focus the title in the same column.
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    // Back to the top, as on Live TV: BACK while scrolled down the results
+    // jumps to the first title (a second BACK leaves Ember, as before).
+    val scrolledDown by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
+    BackHandler(enabled = scrolledDown && picker == null) {
+        lastFocused = 0
+        scope.launch {
+            grid.scrollToItem(0)
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { firstResult.requestFocus() }.isSuccess) return@launch
+            }
+        }
+    }
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun moveVertically(from: Int, down: Boolean): Boolean {
         val info = grid.layoutInfo
@@ -239,6 +255,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             },
             icon = Icons.SEARCH,
         )
+        Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(124.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -264,6 +281,8 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
                 // Near the end of what's loaded: fetch the next page.
                 if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
             }
+        }
+        if (scrolledDown) TopPill(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp))
         }
     }
 

@@ -1,5 +1,7 @@
 package app.ember.tv.ui.watchlists
 
+import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -29,10 +31,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,6 +74,7 @@ import app.ember.tv.ui.components.ScoreBadges
 import app.ember.tv.ui.components.SectionLabel
 import app.ember.tv.ui.components.TextInputDialog
 import app.ember.tv.ui.components.TitleCard
+import app.ember.tv.ui.components.TopPill
 import app.ember.tv.ui.components.metaLine
 import app.ember.tv.ui.components.runtimeText
 import app.ember.tv.ui.theme.Ember
@@ -173,6 +179,21 @@ private fun Content(
     // scroll each card into view itself, which fought the default and
     // sometimes threw the page back to the top.
     val scroll = rememberScrollState()
+    // Back to the top, as on Home and Live TV: BACK while scrolled down the
+    // page jumps to the first title (a second BACK goes Home, as before).
+    val firstTitle = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    val scrolledDown by remember { derivedStateOf { scroll.value > 400 } }
+    BackHandler(enabled = scrolledDown) {
+        scope.launch {
+            scroll.scrollTo(0)
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { firstTitle.requestFocus() }.isSuccess) return@launch
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 32.dp, end = 40.dp, top = 24.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -192,8 +213,10 @@ private fun Content(
                     onRemove = { onPrompt(Prompt.Remove(spot)) },
                 )
             }
-            TitlesRail(state, onFocusTitle, onWatch = onOpen, onRemove = { onPrompt(Prompt.Remove(it)) }, onAddTitles = onAddTitles)
+            TitlesRail(state, onFocusTitle, onWatch = onOpen, onRemove = { onPrompt(Prompt.Remove(it)) }, onAddTitles = onAddTitles, firstTitle = firstTitle)
         }
+    }
+    if (scrolledDown) TopPill(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp))
     }
 }
 
@@ -348,6 +371,8 @@ private fun TitlesRail(
     onWatch: (Card) -> Unit,
     onRemove: (Card) -> Unit,
     onAddTitles: () -> Unit,
+    /** The first title's focus: where BACK lands after jumping to the top. */
+    firstTitle: FocusRequester,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -399,6 +424,7 @@ private fun TitlesRail(
                                         onLongClick = { onRemove(card) },
                                         modifier = Modifier
                                             .width(cardWidth)
+                                            .then(if (i == 0) Modifier.focusRequester(firstTitle) else Modifier)
                                             .onFocusChanged {
                                                 focused = it.isFocused
                                                 if (it.isFocused) {

@@ -89,15 +89,47 @@ class PlayListenerService : Service() {
     }
 
     private suspend fun open(app: EmberApp, p: PlayRequest) {
+        p.channel?.let { tuneIn(it); return }
+        val title = p.title ?: return
+        openTitle(app, p, title)
+    }
+
+    /**
+     * A live channel from the site's Play on TV: open the Live app (the one
+     * used last, Heat Live otherwise) and say which number to press: the
+     * Live apps can't be told a channel (launch/LiveLauncher.kt).
+     */
+    private fun tuneIn(channel: app.ember.tv.data.LiveChannel) {
+        if (!emberInFront && !canOpenFromBackground(this)) {
+            Log.w(TAG, "Play on TV: can't open ${channel.name} (Ember isn't allowed over other apps)")
+            Toast.makeText(
+                this,
+                "Ember couldn't open ${channel.name}: it needs permission to open apps while another app is on screen. " +
+                    "Open Ember to allow it (Settings → Play on TV).",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        val installed = LiveLauncher.installed(this)
+        val liveApp = LiveLauncher.preferred(this, installed)
+        if (liveApp == null) {
+            Toast.makeText(this, "Install Heat Live or Backup by Heat to watch ${channel.name}.", Toast.LENGTH_LONG).show()
+            return
+        }
+        // LiveLauncher shows "Press 3 7 on your remote" over the app.
+        LiveLauncher.open(this, liveApp, channel.number)
+    }
+
+    private suspend fun openTitle(app: EmberApp, p: PlayRequest, title: app.ember.tv.data.Card) {
         val target = WatchApp.entries.firstOrNull { it.key == p.app } ?: WatchApp.HeatVod
         // One episode: Heat VOD's ids for the season come with the show's episodes.
         val episode = if (target == WatchApp.HeatVod && p.season != null && p.episode != null) {
-            runCatching { app.api.episodes(p.title) }.getOrNull()
+            runCatching { app.api.episodes(title) }.getOrNull()
                 ?.let { EpisodeLaunch.of(it, p.season, p.episode) }
         } else null
         // VOD Ultra: the autopilot looks for it on the title page.
         val ultraEpisode = if (target == WatchApp.VodUltra && p.season != null && p.episode != null) p.season to p.episode else null
-        val what = if (episode != null || ultraEpisode != null) "${p.title.title} · S${p.season} E${p.episode}" else p.title.title
+        val what = if (episode != null || ultraEpisode != null) "${title.title} · S${p.season} E${p.episode}" else title.title
         // Without "Display over other apps", Android quietly blocks opening
         // anything while Ember isn't on screen: say so, and how to fix it.
         if (!emberInFront && !canOpenFromBackground(this)) {
@@ -111,7 +143,7 @@ class PlayListenerService : Service() {
             return
         }
         Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
-        watch(this, p.title, target, episode, ultraEpisode)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        watch(this, title, target, episode, ultraEpisode)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
 
     private fun goForeground() {
