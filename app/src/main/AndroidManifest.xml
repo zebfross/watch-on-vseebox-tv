@@ -22,6 +22,9 @@
          installs on boxes whose launcher isn't the Google TV one. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <!-- screenOrientation="landscape" below implies this feature, which some
+         TVs don't report; Play then hides the app from them. -->
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
 
     <!-- Lets us check whether Heat VOD / VOD Ultra are installed (API 30+). -->
     <queries>
