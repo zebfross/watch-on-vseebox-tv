@@ -105,7 +105,7 @@ object Updater {
         dir.listFiles()?.forEach { it.delete() }
         val out = File(dir, "ember-${v.versionCode}.apk")
         val digest = MessageDigest.getInstance("SHA-256")
-        // The site sends a path ("/app/ember.apk"): from the server we talk to.
+        // The site sends a path ("/app/watch-on-vseebox.apk"): from the server we talk to.
         val url = if (v.url.startsWith("/")) BuildConfig.API_BASE.trimEnd('/') + v.url else v.url
         http.newCall(Request.Builder().url(url).get().build()).execute().use { res ->
             if (!res.isSuccessful) throw java.io.IOException("The download failed (${res.code}).")
