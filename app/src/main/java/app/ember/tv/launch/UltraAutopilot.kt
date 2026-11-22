@@ -50,9 +50,10 @@ class UltraAutopilot : AccessibilityService() {
             return
         }
         if (event?.packageName?.toString() == LiveTuner.HEAT_LIVE) {
-            if (tune == null) return
+            val t = tune ?: return
             handler.removeCallbacks(tuneTick)
-            handler.postDelayed(tuneTick, 300)
+            // Typing: each key's results come quickly, so look sooner.
+            handler.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 80 else 300)
             return
         }
         if (pending == null) {
@@ -135,8 +136,9 @@ class UltraAutopilot : AccessibilityService() {
     private fun tuneStep() {
         val t = tune ?: return
         // Keep checking: Heat Live's player sends few events once it's still.
+        // While typing, often: that's what paces the keys (LiveTuner.KEY_GAP_MS).
         handler.removeCallbacks(tuneTick)
-        handler.postDelayed(tuneTick, 700)
+        handler.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 120 else 700)
         val root = rootInActiveWindow
         val result = LiveTuner.step(this, root, t)
         if (result != null) {

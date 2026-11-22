@@ -222,8 +222,12 @@ object LiveTuner {
     private const val MAX_SCROLLS = 6
     /** Up the category tabs to Search (there are ~70). */
     private const val MAX_TAG_SCROLLS = 12
-    /** Between keys: results refresh as each one's typed. */
-    private const val KEY_GAP_MS = 450L
+    /**
+     * Between keys (about 0.7 s each until 0.1.14). Heat Live takes keys this
+     * fast; a dropped one shows in its count ("3/40") and the search starts
+     * over, and the results are checked for the channel after every key.
+     */
+    private const val KEY_GAP_MS = 150L
     private const val MENU_GAP_MS = 700L
     /** After the player first shows: Heat Live is still starting the stream. */
     private const val PLAYER_SETTLE_MS = 1_000L
