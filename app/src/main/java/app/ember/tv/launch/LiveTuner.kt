@@ -175,16 +175,22 @@ object LiveTuner {
     }
 
     /**
-     * What to type: the name in capitals, as far as the keyboard goes
-     * (letters, digits, space and / : & - ' .) and at most [MAX_TYPED] keys;
-     * results are checked after each one, so it usually stops sooner.
+     * What to type: the name in capitals, in what the keyboard has (letters,
+     * digits, space and / : & - ' .), at most [MAX_TYPED] keys; results are
+     * checked after each one, so it usually stops sooner. Accents come off
+     * (MÉXICO → MEXICO) and anything else it can't type is left out
+     * ("¡HOLA! TV" → HOLA TV): it used to stop at the first such character,
+     * which for ¡HOLA! TV was the first.
      */
     internal fun query(name: String): String {
+        val plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .uppercase()
         val out = StringBuilder()
-        for (c in name.uppercase().trim()) {
+        for (c in plain) {
             val ok = c in 'A'..'Z' || c in '0'..'9' || c in " /:&-'."
-            if (!ok) break
-            if (c == ' ' && out.endsWith(' ')) continue
+            if (!ok) continue
+            if (c == ' ' && (out.isEmpty() || out.endsWith(' '))) continue
             out.append(c)
             if (out.length >= MAX_TYPED) break
         }
