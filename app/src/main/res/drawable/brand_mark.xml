@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The site's logo (server/priv/static/favicon.svg): a TV with a play button
+     in a cyan tile. The sidebar's mark in the website build (ui/AppShell.kt). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp"
+    android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="#06B6D4"
+        android:pathData="M8,0h16a8,8 0 0 1 8,8v16a8,8 0 0 1 -8,8h-16a8,8 0 0 1 -8,-8v-16a8,8 0 0 1 8,-8z"/>
+    <path android:strokeColor="#001F26" android:strokeWidth="2.5"
+        android:pathData="M9.5,9h13a2.5,2.5 0 0 1 2.5,2.5v9a2.5,2.5 0 0 1 -2.5,2.5h-13a2.5,2.5 0 0 1 -2.5,-2.5v-9a2.5,2.5 0 0 1 2.5,-2.5z"/>
+    <path android:fillColor="#001F26" android:pathData="M14,13l5,3l-5,3z"/>
+</vector>

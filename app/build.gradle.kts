@@ -77,7 +77,8 @@ android {
             buildConfigField("String", "APP_NAME", "\"Watch on vSeeBox\"")
             resValue("string", "app_name", "Watch on vSeeBox")
             buildConfigField("String", "TAGLINE", "\"Works with Heat VOD and VOD Ultra\"")
-            buildConfigField("String", "SIDEBAR_TAGLINE", "\"Works with Heat VOD\"")
+            // None under the name: "Watch on vSeeBox" says it.
+            buildConfigField("String", "SIDEBAR_TAGLINE", "\"\"")
         }
         create("play") {
             dimension = "store"

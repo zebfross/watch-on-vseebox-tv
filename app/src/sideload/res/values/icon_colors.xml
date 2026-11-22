@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The site's cyan (favicon.svg): the adaptive icon's background. -->
+    <color name="icon_background">#06B6D4</color>
+</resources>

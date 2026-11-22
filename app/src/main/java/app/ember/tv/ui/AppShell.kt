@@ -197,11 +197,19 @@ private fun Sidebar(current: Screen, email: String?, onNavigate: (Screen) -> Uni
 @Composable
 private fun Brand() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val site = app.ember.tv.BuildConfig.APP_NAME.startsWith("Watch on ")
         Box(
             Modifier.size(30.dp).shadow(12.dp, RoundedCornerShape(8.dp), ambientColor = Ember.primaryContainer, spotColor = Ember.primaryContainer)
                 .clip(RoundedCornerShape(8.dp)).background(Ember.primaryContainer),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.MOVIE, size = 18.dp, tint = Ember.surfaceLowest) }
+        ) {
+            // The website build: the site's own logo (TV + play); Play: Ember's.
+            if (site) androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(app.ember.tv.R.drawable.brand_mark),
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+            ) else Icon(Icons.MOVIE, size = 18.dp, tint = Ember.surfaceLowest)
+        }
         Column {
             Text(
                 buildAnnotatedString {
@@ -217,7 +225,8 @@ private fun Brand() {
                 },
                 style = EmberType.headlineSm,
             )
-            Text(app.ember.tv.BuildConfig.SIDEBAR_TAGLINE.uppercase(), style = EmberType.labelSm.copy(fontSize = 8.sp), color = Ember.onSurfaceVariant)
+            val tagline = app.ember.tv.BuildConfig.SIDEBAR_TAGLINE
+            if (tagline.isNotBlank()) Text(tagline.uppercase(), style = EmberType.labelSm.copy(fontSize = 8.sp), color = Ember.onSurfaceVariant)
         }
     }
 }
