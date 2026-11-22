@@ -48,6 +48,12 @@ class UltraAutopilot : AccessibilityService() {
             ) onHeatVodHome?.invoke()
             return
         }
+        if (event?.packageName?.toString() == LiveTuner.HEAT_LIVE) {
+            if (tune == null) return
+            handler.removeCallbacks(tuneTick)
+            handler.postDelayed(tuneTick, 300)
+            return
+        }
         if (pending == null) return
         // Screens settle over several events: act once they've quietened.
         handler.removeCallbacks(tick)
@@ -57,6 +63,7 @@ class UltraAutopilot : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        hideTuning()
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -66,6 +73,72 @@ class UltraAutopilot : AccessibilityService() {
     internal fun kick() {
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, 500)
+    }
+
+    private val tuneTick = Runnable { tuneStep() }
+
+    internal fun kickTune() {
+        handler.removeCallbacks(tuneTick)
+        handler.postDelayed(tuneTick, 500)
+        tune?.let { t -> handler.post { showTuning(t.name) } }
+    }
+
+    // "Ember: switching to Comedy Central West…" over Heat Live while the
+    // autopilot works (a few seconds), so it's clear something's happening.
+    private var overlay: android.view.View? = null
+
+    private fun showTuning(name: String) {
+        hideTuning()
+        val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val dp = resources.displayMetrics.density
+        val label = android.widget.TextView(this).apply {
+            text = "Ember: switching to $name…"
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 20f
+            setPadding((24 * dp).toInt(), (12 * dp).toInt(), (24 * dp).toInt(), (12 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 24 * dp
+                setColor(android.graphics.Color.parseColor("#E60A0E16"))
+                setStroke((2 * dp).toInt(), android.graphics.Color.parseColor("#06B6D4"))
+            }
+        }
+        val params = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            y = (48 * dp).toInt()
+        }
+        runCatching { wm.addView(label, params); overlay = label }
+            .onFailure { Log.w(TAG, "live autopilot: no overlay", it) }
+    }
+
+    private fun hideTuning() {
+        val v = overlay ?: return
+        overlay = null
+        runCatching { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) }
+    }
+
+    /** One move towards the channel in [tune] (see [LiveTuner]). */
+    private fun tuneStep() {
+        val t = tune ?: return
+        // Keep checking: Heat Live's player sends few events once it's still.
+        handler.removeCallbacks(tuneTick)
+        handler.postDelayed(tuneTick, 700)
+        val root = rootInActiveWindow
+        val result = LiveTuner.step(this, root, t)
+        if (result != null) {
+            tune = null
+            handler.removeCallbacks(tuneTick)
+            hideTuning()
+            Log.i(TAG, "live autopilot: ${t.number} ${t.name}: $result")
+            if (result != LiveTuner.Result.Tuned) LiveTuner.fallback(this, t)
+        }
     }
 
     private fun step() {
@@ -249,6 +322,19 @@ class UltraAutopilot : AccessibilityService() {
 
         @Volatile private var pending: Pending? = null
         @Volatile private var instance: UltraAutopilot? = null
+        @Volatile private var tune: LiveTuner.Tune? = null
+
+        /**
+         * Tune Heat Live to channel [number] ([name], as in our guide) once
+         * it's on screen: call, then open Heat Live. False when the autopilot
+         * isn't running (the person presses the number instead).
+         */
+        fun requestTune(number: Int, name: String): Boolean {
+            val service = instance ?: return false
+            tune = LiveTuner.Tune(number, name, SystemClock.elapsedRealtime() + LiveTuner.TIMEOUT_MS)
+            service.kickTune()
+            return true
+        }
 
         /** Called (main thread) when Heat VOD's home screen appears. */
         @Volatile var onHeatVodHome: (() -> Unit)? = null

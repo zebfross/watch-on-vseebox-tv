@@ -18,6 +18,8 @@ import android.widget.Toast
  * Ember opens the app and tells the viewer which number to press.
  * (Decompiled Backup by Heat 4.7.8 and Heat Live 6.0.2, 2026-11-20: both
  * work this way. The numbers in our guide are Heat Live's; Backup's match.)
+ * With the website build's autopilot on, Heat Live is tuned for them
+ * (LiveTuner).
  */
 object LiveLauncher {
     /** [splash]: its launcher activity, for when the package manager won't hand us a launch intent. */
@@ -54,7 +56,7 @@ object LiveLauncher {
      * Opens [app] (where it was, if it's already running: its player is then
      * ready for the digits) and reminds the viewer which [number] to press.
      */
-    fun open(context: Context, app: LiveApp, number: Int?): Boolean {
+    fun open(context: Context, app: LiveApp, number: Int?, name: String? = null): Boolean {
         val pm = context.packageManager
         val intent = pm.getLeanbackLaunchIntentForPackage(app.pkg)
             ?: pm.getLaunchIntentForPackage(app.pkg)
@@ -64,7 +66,13 @@ object LiveLauncher {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_APP, app.pkg).apply()
             // A plain text toast still shows over the other app once it's in front.
             if (number != null) {
-                Toast.makeText(context.applicationContext, "Press ${spaced(number)} on your remote", Toast.LENGTH_LONG).show()
+                // The website build's autopilot tunes Heat Live itself
+                // (LiveTuner); otherwise, or if it can't, the person presses
+                // the number.
+                val auto = app.pkg == LiveTuner.HEAT_LIVE && name != null && LiveTuner.supported() &&
+                    UltraAutopilot.requestTune(number, name)
+                // With the autopilot, its own label says what's happening.
+                if (!auto) Toast.makeText(context.applicationContext, "Press ${spaced(number)} on your remote", Toast.LENGTH_LONG).show()
             }
             true
         } catch (e: Exception) {

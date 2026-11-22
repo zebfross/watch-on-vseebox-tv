@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ember"
 include(":app")
+include(":installer")

@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import app.ember.tv.data.Api
 import app.ember.tv.data.Card
 import app.ember.tv.launch.PlayListenerService
+import app.ember.tv.ui.account.AutopilotDialog
+import app.ember.tv.ui.account.AutopilotPrompt
 import app.ember.tv.ui.account.PlayOnTvPermissionDialog
 import app.ember.tv.ui.account.PlayOnTvPrompt
 import app.ember.tv.ui.title.TitlePage
@@ -115,6 +117,8 @@ private fun Main(app: EmberApp) {
     // Play on TV needs "Display over other apps": ask once signed in.
     var askPlayOnTv by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    // The website build's autopilot: asked on start, once a day, until it's on.
+    var askAutopilot by remember { mutableStateOf(AutopilotPrompt.due(ctx)) }
     LaunchedEffect(signedIn) {
         if (signedIn) signingIn = false
         if (signedIn && PlayOnTvPrompt.due(ctx, justSignedIn = !firstRun)) askPlayOnTv = true
@@ -198,6 +202,7 @@ private fun Main(app: EmberApp) {
     UpdatePrompt()
 
     if (askPlayOnTv && !signingIn) PlayOnTvPermissionDialog(onDone = { askPlayOnTv = false })
+    else if (askAutopilot && !signingIn && openTitle == null) AutopilotDialog(onDone = { askAutopilot = false })
 
     if (signingIn) {
         androidx.compose.ui.window.Dialog(

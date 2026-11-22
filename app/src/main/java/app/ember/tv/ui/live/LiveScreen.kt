@@ -636,7 +636,7 @@ private fun TuneInDialog(
                 ordered.forEachIndexed { i, app ->
                     EmberButton(
                         "Open ${LiveLauncher.name(context, app)}",
-                        onClick = { if (LiveLauncher.open(context, app, number)) onDismiss() },
+                        onClick = { if (LiveLauncher.open(context, app, number, ch.name)) onDismiss() },
                         modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                         icon = Icons.OPEN,
                         kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,

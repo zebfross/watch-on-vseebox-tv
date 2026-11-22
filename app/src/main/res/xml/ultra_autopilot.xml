@@ -2,10 +2,11 @@
 <!-- VOD Ultra autopilot (launch/UltraAutopilot.kt): watches VOD Ultra's
      windows, and acts only while Ember has asked it to play a title; and
      Heat VOD's, only to see when it's ready, so a title opens there without
-     a fixed wait (launch/HeatVodLaunchActivity.kt). -->
+     a fixed wait (launch/HeatVodLaunchActivity.kt); and Heat Live's, only
+     while Ember is tuning it to a channel (launch/LiveTuner.kt). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
-    android:packageNames="com.google.heatvodultra,com.google.heatvod"
+    android:packageNames="com.google.heatvodultra,com.google.heatvod,com.google.heatlive"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
     android:notificationTimeout="200"

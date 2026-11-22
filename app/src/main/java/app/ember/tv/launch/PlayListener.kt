@@ -116,8 +116,8 @@ class PlayListenerService : Service() {
             Toast.makeText(this, "Install Heat Live or Backup by Heat to watch ${channel.name}.", Toast.LENGTH_LONG).show()
             return
         }
-        // LiveLauncher shows "Press 3 7 on your remote" over the app.
-        LiveLauncher.open(this, liveApp, channel.number)
+        // LiveLauncher tunes it (the autopilot) or shows "Press 3 7 on your remote" over the app.
+        LiveLauncher.open(this, liveApp, channel.number, channel.name)
     }
 
     private suspend fun openTitle(app: EmberApp, p: PlayRequest, title: app.ember.tv.data.Card) {

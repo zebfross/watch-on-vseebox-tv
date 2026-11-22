@@ -1,5 +1,5 @@
 <resources>
     <string name="autopilot_label">Ember: VOD Ultra autopilot</string>
-    <string name="autopilot_summary">Plays titles you pick in Ember in VOD Ultra, and opens Heat VOD faster</string>
-    <string name="autopilot_description">When you choose to watch a title in VOD Ultra from Ember (or send one from the website), Ember opens VOD Ultra, searches for the title and presses Play for you. It also sees when Heat VOD is ready, so titles open there without waiting. It looks only at VOD Ultra\'s and Heat VOD\'s screens, and acts only right after you asked Ember to play something. Experimental.</string>
+    <string name="autopilot_summary">Plays titles you pick in Ember in VOD Ultra, tunes Heat Live to channels, and opens Heat VOD faster</string>
+    <string name="autopilot_description">When you choose to watch a title in VOD Ultra from Ember (or send one from the website), Ember opens VOD Ultra, searches for the title and presses Play for you. When you pick a live channel, it tunes Heat Live to it, using Heat Live\'s channel search. It also sees when Heat VOD is ready, so titles open there without waiting. It looks only at VOD Ultra\'s, Heat VOD\'s and Heat Live\'s screens, and acts only right after you asked Ember to play something. Experimental.</string>
 </resources>
