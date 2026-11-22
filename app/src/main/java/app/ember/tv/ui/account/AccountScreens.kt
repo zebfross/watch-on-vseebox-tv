@@ -402,6 +402,8 @@ private fun PlayOnTvSetting() {
 private fun HeatVodStartSetting() {
     val context = androidx.compose.ui.platform.LocalContext.current
     if (!app.ember.tv.launch.WatchLauncher.isInstalled(context, app.ember.tv.launch.WatchLauncher.HEAT_VOD)) return
+    // With the autopilot on, it sees Heat VOD start itself: no need.
+    if (app.ember.tv.launch.UltraAutopilot.isEnabled(context)) return
     val ready = app.ember.tv.launch.HeatVodReady
     var on by remember { mutableStateOf(ready.hasAccess(context)) }
     var noScreen by remember { mutableStateOf(false) }

@@ -92,6 +92,9 @@ object HeatVodStartPrompt {
 
     fun due(context: Context): Boolean {
         if (HeatVodReady.hasAccess(context)) return false
+        // The autopilot sees Heat VOD's home screen itself: Usage access isn't
+        // needed (HeatVodLaunchActivity), so don't send them to its long list.
+        if (app.ember.tv.launch.UltraAutopilot.isEnabled(context)) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_DECLINED, false)) return false
         return System.currentTimeMillis() - prefs.getLong(KEY_LATER, 0L) > AGAIN_AFTER_MS
