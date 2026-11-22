@@ -59,6 +59,8 @@ public class InstallActivity extends Activity {
     private ProgressBar progress;
     private Button primary, secondary;
     private boolean working = false;
+    /** We asked Android to remove an old copy: once it's gone, install. */
+    private boolean installAfterRemoval = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -77,18 +79,36 @@ public class InstallActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // Back from removing the old Ember, or from Android's install screens.
-        if (!working) refresh();
+        if (working) return;
+        // The old copy is gone: on to installing, no second press.
+        if (installAfterRemoval && installedEmber() == null) {
+            installAfterRemoval = false;
+            install();
+            return;
+        }
+        installAfterRemoval = false;
+        refresh();
     }
 
     // ---- what to show ----------------------------------------------------
 
     private void refresh() {
         PackageInfo ember = installedEmber();
-        if (ember != null && restricted()) {
+        if (ember != null && !sameSigner()) {
+            // Ember from Google Play (signed by Google), or a test build: ours
+            // can't be installed over it.
+            boolean play = "com.android.vending".equals(installer());
+            show(play ? "Remove Ember from Google Play first" : "Remove the other copy first",
+                (play ? "Ember from Google Play" : "The copy on this box")
+                    + " can't be updated to this version, which adds the autopilot. "
+                    + "Remove it, and this installs Watch on vSeeBox right after. "
+                    + "Your lists stay on your account: you'll just sign in again.",
+                play ? "Remove the Google Play version" : "Remove the other copy", v -> removeOldEmber(), null, null);
+        } else if (ember != null && restricted()) {
             show("Remove the old copy first",
                 "The app is installed in a way that keeps its autopilot turned off for good "
-                    + "(Android restricts apps installed from a downloaded file). Remove it, then "
-                    + "this installs it again so everything works. You'll sign in once more.",
+                    + "(Android restricts apps installed from a downloaded file). Remove it, and "
+                    + "this installs it again right after, so everything works. You'll sign in once more.",
                 "Remove the old copy", v -> removeOldEmber(), null, null);
         } else if (ember != null && installedByMe()) {
             show("Watch on vSeeBox is installed",
@@ -150,6 +170,26 @@ public class InstallActivity extends Activity {
         }
     }
 
+    /** Signed with the same key as this installer (so ours can update it). */
+    private boolean sameSigner() {
+        try {
+            return getPackageManager().checkSignatures(getPackageName(), EMBER) == PackageManager.SIGNATURE_MATCH;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** The package that installed Ember, or null. */
+    private String installer() {
+        try {
+            return Build.VERSION.SDK_INT >= 30
+                ? getPackageManager().getInstallSourceInfo(EMBER).getInstallingPackageName()
+                : getPackageManager().getInstallerPackageName(EMBER);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private boolean installedByMe() {
         try {
             String by = Build.VERSION.SDK_INT >= 30
@@ -163,6 +203,7 @@ public class InstallActivity extends Activity {
     }
 
     private void removeOldEmber() {
+        installAfterRemoval = true;
         startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + EMBER)));
     }
 
