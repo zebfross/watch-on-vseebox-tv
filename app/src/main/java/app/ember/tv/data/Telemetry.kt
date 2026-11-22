@@ -117,6 +117,8 @@ object Telemetry {
         }
         val request = Request.Builder()
             .url(BuildConfig.API_BASE.trimEnd('/') + "/api/app/events")
+            // As every request of the app's: counted apart in /admin/speed.
+            .header("X-Ember-Store", BuildConfig.STORE)
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         val ok = runCatching { http.newCall(request).execute().use { it.isSuccessful } }.getOrDefault(false)
