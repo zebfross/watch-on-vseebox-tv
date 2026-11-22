@@ -175,26 +175,24 @@ object LiveTuner {
     }
 
     /**
-     * What to type: the name in capitals, in what the keyboard has (letters,
-     * digits, space and / : & - ' .), at most [MAX_TYPED] keys; results are
-     * checked after each one, so it usually stops sooner. Accents come off
-     * (MÉXICO → MEXICO) and anything else it can't type is left out
-     * ("¡HOLA! TV" → HOLA TV): it used to stop at the first such character,
-     * which for ¡HOLA! TV was the first.
+     * What to type: Heat Live finds names containing what's typed, accents
+     * and all, so it must be a stretch of the name as written. The longest
+     * stretch the keyboard can type in one go (letters, digits, space and
+     * / : & - ' .), in capitals, at most [MAX_TYPED] keys: "¡HOLA! TV" →
+     * HOLA, "Telemundo Pacífico" → TELEMUNDO PA. Results are checked after
+     * each key, so it usually stops sooner.
      */
     internal fun query(name: String): String {
-        val plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .uppercase()
-        val out = StringBuilder()
-        for (c in plain) {
+        val runs = mutableListOf<String>()
+        val run = StringBuilder()
+        for (c in name.uppercase()) {
             val ok = c in 'A'..'Z' || c in '0'..'9' || c in " /:&-'."
-            if (!ok) continue
-            if (c == ' ' && (out.isEmpty() || out.endsWith(' '))) continue
-            out.append(c)
-            if (out.length >= MAX_TYPED) break
+            if (ok) run.append(c) else { runs += run.toString(); run.clear() }
         }
-        return out.toString().trimEnd()
+        runs += run.toString()
+        // Spaces count for nothing at the ends; the first of the longest wins.
+        val best = runs.map { it.trim().replace(Regex(" +"), " ") }.maxByOrNull { it.length }.orEmpty()
+        return best.take(MAX_TYPED).trimEnd()
     }
 
     /** The row for channel [number] among the search results, if it's showing. */
