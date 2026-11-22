@@ -474,7 +474,8 @@ private fun UpdateSetting(api: Api) {
             },
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
-        EmberButton("Check for updates", {
+        // "Check now": the card says Updates, and its column is narrow.
+        EmberButton("Check now", {
             app.ember.tv.update.Updater.dismissed = false
             scope.launch { app.ember.tv.update.Updater.check(api, quiet = false) }
         }, icon = Icons.SYNC)
