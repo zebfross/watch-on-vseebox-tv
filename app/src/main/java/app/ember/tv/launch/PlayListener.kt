@@ -119,7 +119,7 @@ class PlayListenerService : Service() {
             return
         }
         // LiveLauncher tunes it (the autopilot) or shows "Press 3 7 on your remote" over the app.
-        LiveLauncher.open(this, liveApp, channel.number, channel.name)
+        LiveLauncher.open(this, liveApp, channel.number, channel.name, via = "phone")
     }
 
     private suspend fun openTitle(app: EmberApp, p: PlayRequest, title: app.ember.tv.data.Card) {
@@ -145,7 +145,7 @@ class PlayListenerService : Service() {
             return
         }
         Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
-        watch(this, title, target, episode, ultraEpisode)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        watch(this, title, target, episode, ultraEpisode, via = "phone")?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
 
     private fun goForeground() {

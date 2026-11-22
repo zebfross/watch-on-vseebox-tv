@@ -1,5 +1,7 @@
 package app.ember.tv
 
+import app.ember.tv.data.Telemetry
+
 import android.app.Application
 import android.os.Bundle
 import app.ember.tv.crash.CrashReporter
@@ -103,6 +105,7 @@ private fun Main(app: EmberApp) {
     val navFocus = remember { FocusRequester() }
     val contentFocus = remember(screen) { FocusRequester() }
     val watchlists: WatchlistsViewModel = viewModel { WatchlistsViewModel(app.api) }
+    Telemetry.signedIn = { app.session.signedIn.value }
     val search: SearchViewModel = viewModel { SearchViewModel(app.api, Filters.fromQuery(app.session.defaultFilters)) }
     // The account's default filters (saved on the website): kept for the next
     // start, and applied now if Home hasn't been touched.
@@ -217,6 +220,8 @@ private fun Main(app: EmberApp) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 updateScope.launch { Updater.checkIfDue(app.api) }
+                // Usage counts: an "open", at most hourly (data/Telemetry.kt).
+                Telemetry.opened(app)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

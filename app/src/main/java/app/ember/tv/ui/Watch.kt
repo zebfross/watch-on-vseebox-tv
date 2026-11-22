@@ -2,6 +2,7 @@ package app.ember.tv.ui
 
 import android.content.Context
 import app.ember.tv.data.Card
+import app.ember.tv.data.Telemetry
 import app.ember.tv.data.TitleDetail
 import app.ember.tv.launch.EpisodeLaunch
 import app.ember.tv.launch.UltraAutopilot
@@ -51,6 +52,29 @@ fun watch(
     app: WatchApp,
     episode: EpisodeLaunch? = null,
     ultraEpisode: Pair<Int, Int>? = null,
+    /** "tv", or "phone" for Play on TV: for the usage counts (data/Telemetry.kt). */
+    via: String = "tv",
+): String? {
+    val message = openIn(context, card, app, episode, ultraEpisode)
+    if (message?.contains("isn't installed") != true) {
+        Telemetry.watched(
+            context,
+            app = if (app == WatchApp.HeatVod) "heatvod" else "vodultra",
+            kind = if (episode != null || ultraEpisode != null) "episode" else card.type,
+            titleKey = card.key,
+            title = card.title,
+            via = via,
+        )
+    }
+    return message
+}
+
+private fun openIn(
+    context: Context,
+    card: Card,
+    app: WatchApp,
+    episode: EpisodeLaunch?,
+    ultraEpisode: Pair<Int, Int>?,
 ): String? = when (app) {
     WatchApp.HeatVod ->
         if (WatchLauncher.openInHeatVod(context, card, episode)) null

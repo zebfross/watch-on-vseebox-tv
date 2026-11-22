@@ -1,5 +1,7 @@
 package app.ember.tv.launch
 
+import app.ember.tv.data.Telemetry
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -56,7 +58,7 @@ object LiveLauncher {
      * Opens [app] (where it was, if it's already running: its player is then
      * ready for the digits) and reminds the viewer which [number] to press.
      */
-    fun open(context: Context, app: LiveApp, number: Int?, name: String? = null): Boolean {
+    fun open(context: Context, app: LiveApp, number: Int?, name: String? = null, via: String = "tv"): Boolean {
         val pm = context.packageManager
         val intent = pm.getLeanbackLaunchIntentForPackage(app.pkg)
             ?: pm.getLaunchIntentForPackage(app.pkg)
@@ -64,6 +66,15 @@ object LiveLauncher {
         return try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_APP, app.pkg).apply()
+            // The usage counts (data/Telemetry.kt): a channel watched.
+            Telemetry.watched(
+                context,
+                app = app.pkg.removePrefix("com.google."),
+                kind = "channel",
+                titleKey = number?.let { "channel/$it" } ?: "",
+                title = name ?: "",
+                via = via,
+            )
             // A plain text toast still shows over the other app once it's in front.
             if (number != null) {
                 // The website build's autopilot tunes Heat Live itself
