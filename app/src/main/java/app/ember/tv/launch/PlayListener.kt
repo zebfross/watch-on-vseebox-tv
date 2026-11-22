@@ -1,5 +1,7 @@
 package app.ember.tv.launch
 
+import app.ember.tv.BuildConfig
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -200,8 +202,15 @@ class PlayListenerService : Service() {
         @Volatile var emberInFront = false
 
         /** Whether titles can open while another app is on screen. */
+        /**
+         * Whether Android lets Ember open a title while another app is on
+         * screen: with "Display over other apps", or with the autopilot (an
+         * accessibility service) on, which Android exempts from the limit on
+         * opening screens from the background, so then nothing more is asked.
+         */
         fun canOpenFromBackground(context: Context): Boolean =
-            Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
+            Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context) ||
+                (BuildConfig.AUTOPILOT && UltraAutopilot.isEnabled(context))
 
         /**
          * Android's "Display over other apps" screen for Ember. False if this

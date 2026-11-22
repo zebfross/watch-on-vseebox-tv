@@ -22,7 +22,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  * 2. search: put the title in `tv_activity_vod_search_input` (VOD Ultra
  *    searches as the text changes), then click the first result whose
  *    `movie_name` matches (`movie_item_root_v`);
- * 3. title page: click Play (`play_text_v`); or, for one episode of a show,
+ * 3. title page: click Play (`play_text_v`), and Confirm if VOD Ultra asks
+ *    whether to restore the last playback progress; or, for one episode of a show,
  *    scroll the seasons (`vgv_episode`: rows headed "Season N (Total …)",
  *    newest first) to its season, scroll that row (`row_content`) to the
  *    episode ("3. Title", `tv_item_series_episode`) and click it.
@@ -54,7 +55,13 @@ class UltraAutopilot : AccessibilityService() {
             handler.postDelayed(tuneTick, 300)
             return
         }
-        if (pending == null) return
+        if (pending == null) {
+            if (SystemClock.elapsedRealtime() < resumeUntil) {
+                handler.removeCallbacks(resumeTick)
+                handler.postDelayed(resumeTick, 200)
+            }
+            return
+        }
         // Screens settle over several events: act once they've quietened.
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, 350)
@@ -141,6 +148,35 @@ class UltraAutopilot : AccessibilityService() {
         }
     }
 
+    // After Play: VOD Ultra may ask "Whether to restore the last playback
+    // progress?" (DetailActivity: Confirm resumes, Cancel starts over). The
+    // autopilot answers Confirm, as people want to carry on watching, if it
+    // shows within a few seconds.
+    private var resumeUntil = 0L
+    private val resumeTick = Runnable { resumeStep() }
+
+    private fun watchForResume() {
+        resumeUntil = SystemClock.elapsedRealtime() + RESUME_WATCH_MS
+        handler.removeCallbacks(resumeTick)
+        handler.postDelayed(resumeTick, 500)
+    }
+
+    private fun resumeStep() {
+        if (SystemClock.elapsedRealtime() > resumeUntil) return
+        // Events may be few while the player starts: look again shortly.
+        handler.removeCallbacks(resumeTick)
+        handler.postDelayed(resumeTick, 700)
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != WatchLauncher.VOD_ULTRA) return
+        if (root.findAccessibilityNodeInfosByText("restore the last playback progress").isEmpty()) return
+        val confirm = root.findAccessibilityNodeInfosByText("Confirm")
+            .firstOrNull { it.text?.toString()?.trim().equals("Confirm", ignoreCase = true) } ?: return
+        click(confirm)
+        Log.i(TAG, "autopilot: resumed from where it was left")
+        resumeUntil = 0L
+        handler.removeCallbacks(resumeTick)
+    }
+
     private fun step() {
         val p = pending ?: return
         if (SystemClock.elapsedRealtime() > p.deadline) {
@@ -168,6 +204,7 @@ class UltraAutopilot : AccessibilityService() {
                 Log.i(TAG, "autopilot: playing \"${p.title}\" S${ep.first} E${ep.second}")
                 pending = null
                 handler.removeCallbacks(tick)
+                watchForResume()
             }
             return
         }
@@ -180,6 +217,8 @@ class UltraAutopilot : AccessibilityService() {
                 Log.i(TAG, "autopilot: playing \"${p.title}\"")
                 pending = null
                 handler.removeCallbacks(tick)
+                watchForResume()
+                return
             }
             // Another title's page: back towards Search.
             performGlobalAction(GLOBAL_ACTION_BACK)
@@ -317,6 +356,8 @@ class UltraAutopilot : AccessibilityService() {
     companion object {
         private const val TAG = "Ember"
         private const val MAX_SCROLLS = 40
+        /** How long after Play to look for VOD Ultra's resume question. */
+        private const val RESUME_WATCH_MS = 15_000L
         private val SEASON = Regex("""^\s*Season\s+(\d+)""", RegexOption.IGNORE_CASE)
         private val EPISODE = Regex("""^\s*(\d+)\s*\.""")
 

@@ -450,8 +450,7 @@ private fun UltraAutopilotSetting() {
             else "Ember can press the buttons for you: switch Heat Live to the channel you pick, and start VOD Ultra titles. Android asks you to turn it on yourself, once:",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
-        if (on) EmberButton("Accessibility settings", { app.ember.tv.launch.AutopilotSetup.openSwitch(context) }, icon = Icons.OPEN)
-        else app.ember.tv.ui.account.AutopilotSteps(onOn = { on = true })
+        if (!on) app.ember.tv.ui.account.AutopilotSteps(onOn = { on = true })
     }
 }
 
