@@ -142,6 +142,13 @@ const val GRID_HOURS = 3
 const val MAX_AHEAD_MIN = 4 * 24 * 60 - GRID_HOURS * 60
 /** LEFT and RIGHT on a row move the grid by this much. */
 const val STEP_MIN = 60
+/**
+ * The guide is loaded this many hours wide (the server's most), from an hour
+ * before the grid: LEFT and RIGHT then move within it at once, and only
+ * past its edges does it load again.
+ */
+private const val LOAD_HOURS = 6
+private const val LOAD_BEFORE_MIN = 60
 
 class LiveViewModel(private val api: Api) : ViewModel() {
     private val _state = MutableStateFlow(LiveState())
@@ -214,9 +221,18 @@ class LiveViewModel(private val api: Api) : ViewModel() {
      */
     fun setAhead(minutes: Int) {
         val m = minutes.coerceIn(0, MAX_AHEAD_MIN) / 30 * 30
-        if (m == _state.value.ahead) return
+        val s = _state.value
+        if (m == s.ahead) return
         _state.update { it.copy(ahead = m) }
-        load(reset = true, keepRows = true)
+        // Still inside what's loaded: the grid just moves (see LOAD_HOURS).
+        val now = System.currentTimeMillis()
+        val from = now - now % (30 * 60_000) + m * 60_000L
+        val to = from + GRID_HOURS * 3_600_000L
+        val loadedFrom = s.windowStart?.let(::utcMs)
+        val loadedTo = s.windowEnd?.let(::utcMs)
+        val covered = loadedFrom != null && loadedTo != null && from >= loadedFrom && to <= loadedTo && !s.loading
+        // Past its edge: load once they stop pressing.
+        if (!covered) load(reset = true, keepRows = true, delayMs = 250)
     }
 
     /** Searches within the chosen filter, once typing pauses. */
@@ -241,7 +257,7 @@ class LiveViewModel(private val api: Api) : ViewModel() {
         load(reset = false)
     }
 
-    private fun load(reset: Boolean, debounce: Boolean = false, keepRows: Boolean = false) {
+    private fun load(reset: Boolean, debounce: Boolean = false, keepRows: Boolean = false, delayMs: Long = 0) {
         val s = _state.value
         val filter = s.filter
         val query = s.query.trim().takeIf { it.isNotEmpty() }
@@ -250,27 +266,29 @@ class LiveViewModel(private val api: Api) : ViewModel() {
         // Off the main guide, "Your channels" isn't shown.
         if (reset && !s.showsYours) _state.update { it.copy(yours = emptyList()) }
         _state.update { it.copy(loading = true, error = null) }
-        val ahead = s.ahead
+        // From an hour before the grid, LOAD_HOURS wide.
+        val ahead = (s.ahead - LOAD_BEFORE_MIN).coerceAtLeast(0)
         // Moving in time keeps as many rows as were loaded (up to the
         // server's 200), so a row far down keeps the focus.
         val per = if (keepRows) ((s.slots.size + PER_PAGE - 1) / PER_PAGE * PER_PAGE).coerceIn(PER_PAGE, 200) else PER_PAGE
         job = viewModelScope.launch {
             if (debounce) delay(400)
+            if (delayMs > 0) delay(delayMs)
             // Moving in time: the same channels, so the rows stay put while
             // their programs load (keepRows); the list isn't emptied first.
             // "Your channels", refreshed with the guide's first page. Nothing
             // starred: no request (an empty `channels` would mean "all").
             if (reset && s.showsYours) {
                 val yours = if (s.starred.isEmpty()) emptyList()
-                else runCatching { api.liveNow(channels = s.starred, hours = GRID_HOURS, ahead = ahead, perPage = 200).results }.getOrDefault(emptyList())
+                else runCatching { api.liveNow(channels = s.starred, hours = LOAD_HOURS, ahead = ahead, perPage = 200).results }.getOrDefault(emptyList())
                         // In the order they were starred, as on the site.
                         .sortedBy { slot -> s.starred.indexOf(slot.channel.slug) }
                 _state.update { it.copy(yours = yours) }
             }
             runCatching {
                 when (filter) {
-                    LiveFilter.All -> api.liveNow(query = query, hours = GRID_HOURS, ahead = ahead, page = page, perPage = if (reset) per else PER_PAGE)
-                    is LiveFilter.Category -> api.liveNow(category = filter.slug, query = query, hours = GRID_HOURS, ahead = ahead, page = page, perPage = if (reset) per else PER_PAGE)
+                    LiveFilter.All -> api.liveNow(query = query, hours = LOAD_HOURS, ahead = ahead, page = page, perPage = if (reset) per else PER_PAGE)
+                    is LiveFilter.Category -> api.liveNow(category = filter.slug, query = query, hours = LOAD_HOURS, ahead = ahead, page = page, perPage = if (reset) per else PER_PAGE)
                 }
             }.onSuccess { r ->
                 _state.update {
@@ -337,8 +355,10 @@ fun LiveScreen(vm: LiveViewModel, contentFocus: FocusRequester) {
     val searching = state.query.isNotBlank()
 
     // The grid's window: the server's (the current half hour on), or the same worked out here.
-    val windowStart = state.windowStart?.let(::utcMs) ?: (nowMs - nowMs % (30 * 60_000))
-    val windowEnd = state.windowEnd?.let(::utcMs) ?: (windowStart + GRID_HOURS * 3_600_000L)
+    // What the grid shows: GRID_HOURS from the current half hour plus `ahead`
+    // (the loaded guide is wider: see LOAD_HOURS).
+    val windowStart = nowMs - nowMs % (30 * 60_000) + state.ahead * 60_000L
+    val windowEnd = windowStart + GRID_HOURS * 3_600_000L
     val filters = listOf(LiveFilter.All) + LIVE_CATEGORIES
     val yours = if (state.showsYours) state.yours else emptyList()
     // As on the site: how to get channels to the top, until there are some.
