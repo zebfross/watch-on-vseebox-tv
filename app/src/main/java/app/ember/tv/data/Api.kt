@@ -202,6 +202,8 @@ class Api(private val session: Session) {
         query: String? = null,
         /** Also each channel's schedule for a grid this many hours wide. */
         hours: Int? = null,
+        /** With [hours]: the grid starts this many minutes after the current half hour. */
+        ahead: Int = 0,
         page: Int = 1,
         perPage: Int = 100,
     ): LiveNowResponse {
@@ -211,6 +213,7 @@ class Api(private val session: Session) {
                 channels?.let { addQueryParameter("channels", it.joinToString(",")) }
                 query?.trim()?.takeIf { it.isNotEmpty() }?.let { addQueryParameter("q", it) }
                 hours?.let { addQueryParameter("hours", it.toString()) }
+                if (ahead > 0) addQueryParameter("ahead", ahead.toString())
                 addQueryParameter("page", page.toString())
                 addQueryParameter("per_page", perPage.toString())
             }

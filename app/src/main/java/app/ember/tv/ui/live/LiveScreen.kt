@@ -42,6 +42,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import java.util.Calendar
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -120,6 +128,8 @@ data class LiveState(
     /** The grid's window (UTC ISO), from the server: the current half hour on. */
     val windowStart: String? = null,
     val windowEnd: String? = null,
+    /** The grid's start, in minutes after the current half hour: 0 is now. */
+    val ahead: Int = 0,
 ) {
     /** "Your channels" goes on the main guide only, as on the site. */
     val showsYours: Boolean get() = filter == LiveFilter.All && query.isBlank()
@@ -128,6 +138,10 @@ data class LiveState(
 private const val PER_PAGE = 100
 /** The grid's width, as on the site's guide ("Next 3 hours"). */
 const val GRID_HOURS = 3
+/** How far ahead the grid goes: the guide has about 4 days. */
+const val MAX_AHEAD_MIN = 4 * 24 * 60 - GRID_HOURS * 60
+/** LEFT and RIGHT on a row move the grid by this much. */
+const val STEP_MIN = 60
 
 class LiveViewModel(private val api: Api) : ViewModel() {
     private val _state = MutableStateFlow(LiveState())
@@ -194,6 +208,17 @@ class LiveViewModel(private val api: Api) : ViewModel() {
         load(reset = true)
     }
 
+    /**
+     * The grid from a later time: [minutes] after the current half hour (0:
+     * now). Picked from the Time list, or LEFT/RIGHT on a row.
+     */
+    fun setAhead(minutes: Int) {
+        val m = minutes.coerceIn(0, MAX_AHEAD_MIN) / 30 * 30
+        if (m == _state.value.ahead) return
+        _state.update { it.copy(ahead = m) }
+        load(reset = true, keepRows = true)
+    }
+
     /** Searches within the chosen filter, once typing pauses. */
     fun setQuery(q: String) {
         _state.update { it.copy(query = q) }
@@ -205,7 +230,7 @@ class LiveViewModel(private val api: Api) : ViewModel() {
         val s = _state.value
         val now = System.currentTimeMillis()
         // Also once the half hour rolls over, so the grid moves on with it.
-        val rolledOver = s.windowStart?.let(::utcMs)?.let { now >= it + 30 * 60_000 } ?: false
+        val rolledOver = s.ahead == 0 && (s.windowStart?.let(::utcMs)?.let { now >= it + 30 * 60_000 } ?: false)
         if (now - s.loadedAt > 5 * 60_000 || rolledOver) load(reset = true)
     }
 
@@ -216,7 +241,7 @@ class LiveViewModel(private val api: Api) : ViewModel() {
         load(reset = false)
     }
 
-    private fun load(reset: Boolean, debounce: Boolean = false) {
+    private fun load(reset: Boolean, debounce: Boolean = false, keepRows: Boolean = false) {
         val s = _state.value
         val filter = s.filter
         val query = s.query.trim().takeIf { it.isNotEmpty() }
@@ -225,28 +250,35 @@ class LiveViewModel(private val api: Api) : ViewModel() {
         // Off the main guide, "Your channels" isn't shown.
         if (reset && !s.showsYours) _state.update { it.copy(yours = emptyList()) }
         _state.update { it.copy(loading = true, error = null) }
+        val ahead = s.ahead
+        // Moving in time keeps as many rows as were loaded (up to the
+        // server's 200), so a row far down keeps the focus.
+        val per = if (keepRows) ((s.slots.size + PER_PAGE - 1) / PER_PAGE * PER_PAGE).coerceIn(PER_PAGE, 200) else PER_PAGE
         job = viewModelScope.launch {
             if (debounce) delay(400)
+            // Moving in time: the same channels, so the rows stay put while
+            // their programs load (keepRows); the list isn't emptied first.
             // "Your channels", refreshed with the guide's first page. Nothing
             // starred: no request (an empty `channels` would mean "all").
             if (reset && s.showsYours) {
                 val yours = if (s.starred.isEmpty()) emptyList()
-                else runCatching { api.liveNow(channels = s.starred, hours = GRID_HOURS, perPage = 200).results }.getOrDefault(emptyList())
+                else runCatching { api.liveNow(channels = s.starred, hours = GRID_HOURS, ahead = ahead, perPage = 200).results }.getOrDefault(emptyList())
                         // In the order they were starred, as on the site.
                         .sortedBy { slot -> s.starred.indexOf(slot.channel.slug) }
                 _state.update { it.copy(yours = yours) }
             }
             runCatching {
                 when (filter) {
-                    LiveFilter.All -> api.liveNow(query = query, hours = GRID_HOURS, page = page, perPage = PER_PAGE)
-                    is LiveFilter.Category -> api.liveNow(category = filter.slug, query = query, hours = GRID_HOURS, page = page, perPage = PER_PAGE)
+                    LiveFilter.All -> api.liveNow(query = query, hours = GRID_HOURS, ahead = ahead, page = page, perPage = if (reset) per else PER_PAGE)
+                    is LiveFilter.Category -> api.liveNow(category = filter.slug, query = query, hours = GRID_HOURS, ahead = ahead, page = page, perPage = if (reset) per else PER_PAGE)
                 }
             }.onSuccess { r ->
                 _state.update {
                     val slots = if (reset) r.results
                     else it.slots + r.results.filter { n -> it.slots.none { o -> o.channel.slug == n.channel.slug } }
                     it.copy(
-                        slots = slots, total = r.total, page = page, loading = false, loadedAt = System.currentTimeMillis(),
+                        // A bigger first page counts as that many of PER_PAGE.
+                        slots = slots, total = r.total, page = if (reset) per / PER_PAGE else page, loading = false, loadedAt = System.currentTimeMillis(),
                         windowStart = r.windowStart ?: it.windowStart, windowEnd = r.windowEnd ?: it.windowEnd,
                     )
                 }
@@ -266,6 +298,7 @@ fun LiveScreen(vm: LiveViewModel, contentFocus: FocusRequester) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     var tuning by remember { mutableStateOf<LiveSlot?>(null) }
+    var pickingTime by remember { mutableStateOf(false) }
     var lastFocused by remember { mutableStateOf(0) }
     // "until 9:00 PM" and the progress bars move on with the clock.
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -331,9 +364,16 @@ fun LiveScreen(vm: LiveViewModel, contentFocus: FocusRequester) {
         // Every chip is composed (a plain scrolling row, not a lazy one), so
         // focus can always reach them.
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            // Room for a highlighted chip to grow without being cut off.
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // The time the grid shows: a list of times (also LEFT/RIGHT on a row).
+            FilterChip(
+                "Time: " + if (state.ahead == 0) "Now" else dayTime(context, windowStart),
+                selected = state.ahead > 0,
+                onClick = { pickingTime = true },
+            )
             filters.forEach { f ->
                 FilterChip(f.label, selected = f == state.filter, onClick = { vm.select(f) })
             }
@@ -343,8 +383,9 @@ fun LiveScreen(vm: LiveViewModel, contentFocus: FocusRequester) {
                 state.loading && state.slots.isEmpty() -> if (searching) "Searching…" else "Loading the guide…"
                 searching && state.total == 1 -> "1 match"
                 searching -> "%,d matches".format(state.total)
-                state.total == 1 -> "1 channel on now"
-                else -> "%,d channels on now".format(state.total)
+                state.ahead > 0 -> "%,d channels · %s · ◀ ▶ to move in time".format(state.total, dayTime(context, windowStart))
+                state.total == 1 -> "1 channel on now · ▶ for later"
+                else -> "%,d channels on now · ▶ for later".format(state.total)
             },
             icon = Icons.TV,
         )
@@ -376,7 +417,17 @@ fun LiveScreen(vm: LiveViewModel, contentFocus: FocusRequester) {
                         onLongClick = { vm.toggleStar(slot) },
                         modifier = Modifier
                             .then(if (index == lastFocused.coerceAtMost(rowCount - 1)) Modifier.focusRequester(contentFocus) else Modifier)
-                            .onFocusChanged { if (it.isFocused) lastFocused = index },
+                            .onFocusChanged { if (it.isFocused) lastFocused = index }
+                            // RIGHT: an hour later; LEFT: an hour back, and
+                            // at now, on to the menu as before.
+                            .onPreviewKeyEvent { e ->
+                                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when {
+                                    e.key == Key.DirectionRight && state.ahead < MAX_AHEAD_MIN -> { vm.setAhead(state.ahead + STEP_MIN); true }
+                                    e.key == Key.DirectionLeft && state.ahead > 0 -> { vm.setAhead(state.ahead - STEP_MIN); true }
+                                    else -> false
+                                }
+                            },
                     )
                 }
                 if (yours.isNotEmpty()) {
@@ -394,6 +445,13 @@ fun LiveScreen(vm: LiveViewModel, contentFocus: FocusRequester) {
             }
         }
     }
+
+    if (pickingTime) TimeDialog(
+        base = nowMs - nowMs % (30 * 60_000),
+        ahead = state.ahead,
+        onPick = { vm.setAhead(it); pickingTime = false },
+        onDismiss = { pickingTime = false },
+    )
 
     tuning?.let { slot ->
         TuneInDialog(
@@ -535,9 +593,11 @@ private fun Track(programs: List<LiveProgram>, start: Long, end: Long, nowMs: Lo
             )
         }
         // 2. Now: notches at the top and bottom edges, clear of the titles.
-        val x = ((nowMs - start) / span).coerceIn(0f, 1f)
-        Box(Modifier.offset(x = w * x).width(3.dp).height(10.dp).background(Ember.primary))
-        Box(Modifier.align(Alignment.BottomStart).offset(x = w * x).width(3.dp).height(10.dp).background(Ember.primary))
+        if (nowMs in start until end) {
+            val x = (nowMs - start) / span
+            Box(Modifier.offset(x = w * x).width(3.dp).height(10.dp).background(Ember.primary))
+            Box(Modifier.align(Alignment.BottomStart).offset(x = w * x).width(3.dp).height(10.dp).background(Ember.primary))
+        }
         // 3. The words.
         placed.forEach { b ->
             val width = w * (b.to - b.from)
@@ -652,6 +712,76 @@ private fun TuneInDialog(
         )
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
+/**
+ * The Time list: Now, each hour for the next day, then mornings, afternoons
+ * and evenings for the days after, as far as the guide goes. [base]: the
+ * current half hour; picks are minutes after it.
+ */
+@Composable
+private fun TimeDialog(base: Long, ahead: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val choices = remember(base) { timeChoices(base) }
+    val focus = remember { FocusRequester() }
+    // The one showing now, or else the nearest before it.
+    val current = choices.indexOfLast { it <= ahead }.coerceAtLeast(0)
+    EmberDialog("Show the guide from", onDismiss) {
+        Column(
+            Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            choices.forEachIndexed { i, m ->
+                EmberButton(
+                    if (m == 0) "Now" else dayTime(context, base + m * 60_000L),
+                    onClick = { onPick(m) },
+                    modifier = Modifier.fillMaxWidth().then(if (i == current) Modifier.focusRequester(focus) else Modifier),
+                    kind = if (i == current) ButtonKind.Primary else ButtonKind.Secondary,
+                )
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+/** Minutes after [base] for the Time list (see [TimeDialog]). */
+internal fun timeChoices(base: Long): List<Int> {
+    val out = mutableListOf(0)
+    val cal = Calendar.getInstance().apply { timeInMillis = base; set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+    // Each hour on the hour, for a day.
+    repeat(24) {
+        cal.add(Calendar.HOUR_OF_DAY, 1)
+        out += ((cal.timeInMillis - base) / 60_000).toInt()
+    }
+    // Then a few times a day.
+    val last = cal.timeInMillis
+    val day = Calendar.getInstance().apply { timeInMillis = last; set(Calendar.HOUR_OF_DAY, 0) }
+    repeat(4) {
+        listOf(8, 12, 16, 18, 20, 22).forEach { h ->
+            day.set(Calendar.HOUR_OF_DAY, h)
+            val m = ((day.timeInMillis - base) / 60_000).toInt()
+            if (day.timeInMillis > last && m <= MAX_AHEAD_MIN) out += m
+        }
+        day.add(Calendar.DAY_OF_YEAR, 1)
+    }
+    return out
+}
+
+/** "5:00 PM" today, "Tomorrow 8:00 AM", or "Wed 8:00 PM". */
+private fun dayTime(context: Context, ms: Long): String {
+    val today = Calendar.getInstance()
+    val then = Calendar.getInstance().apply { timeInMillis = ms }
+    val days = run {
+        val a = today.clone() as Calendar; val b = then.clone() as Calendar
+        listOf(a, b).forEach { it.set(Calendar.HOUR_OF_DAY, 0); it.set(Calendar.MINUTE, 0); it.set(Calendar.SECOND, 0); it.set(Calendar.MILLISECOND, 0) }
+        ((b.timeInMillis - a.timeInMillis) / 86_400_000L).toInt()
+    }
+    val time = clock(context, ms)
+    return when (days) {
+        0 -> "Today $time"
+        1 -> "Tomorrow $time"
+        else -> SimpleDateFormat("EEE", Locale.getDefault()).format(Date(ms)) + " " + time
+    }
 }
 
 // ---- time ------------------------------------------------------------------
