@@ -17,8 +17,8 @@ android {
         applicationId = "app.ember.installer"
         minSdk = 21
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         val api = (project.findProperty("emberApi") as String?) ?: "https://watchonvseebox.com"
         buildConfigField("String", "API_BASE", "\"$api\"")
     }
