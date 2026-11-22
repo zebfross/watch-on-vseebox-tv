@@ -90,7 +90,7 @@ class UltraAutopilot : AccessibilityService() {
         tune?.let { t -> handler.post { showTuning(t.name) } }
     }
 
-    // "Ember: switching to Comedy Central West…" over Heat Live while the
+    // "Switching to Comedy Central West…" over Heat Live while the
     // autopilot works (a few seconds), so it's clear something's happening.
     private var overlay: android.view.View? = null
 
@@ -99,7 +99,7 @@ class UltraAutopilot : AccessibilityService() {
         val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
         val dp = resources.displayMetrics.density
         val label = android.widget.TextView(this).apply {
-            text = "Ember: switching to $name…"
+            text = "Switching to $name…"
             setTextColor(android.graphics.Color.WHITE)
             textSize = 20f
             setPadding((24 * dp).toInt(), (12 * dp).toInt(), (24 * dp).toInt(), (12 * dp).toInt())

@@ -1,5 +1,7 @@
 package app.ember.tv.ui.account
 
+import app.ember.tv.BuildConfig
+
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -57,12 +59,12 @@ fun PlayOnTvPermissionDialog(onDone: () -> Unit) {
     val later = { PlayOnTvPrompt.later(context); onDone() }
     EmberDialog("One more step for Play on TV", onDismiss = later) {
         Text(
-            "So titles you send from your phone open here even when Ember isn't on screen, " +
-                "allow Ember to display over other apps. Android's switch for it opens next: turn on Ember, then press BACK.",
+            "So titles you send from your phone open here even when the app isn't on screen, " +
+                "allow it to display over other apps. Android's setting for it opens next: turn on ${BuildConfig.APP_NAME}, then press BACK.",
             style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
         )
         if (noScreen) Text(
-            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Display over other apps → Ember.",
+            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Display over other apps → ${BuildConfig.APP_NAME}.",
             style = EmberType.bodySm, color = Ember.outline,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -115,13 +117,13 @@ fun HeatVodStartDialog(onAllowing: () -> Unit, onLater: () -> Unit) {
     val focus = remember { FocusRequester() }
     var noScreen by remember { mutableStateOf(false) }
     val later = { HeatVodStartPrompt.decline(context); onLater() }
-    EmberDialog("Let Ember open Heat VOD", onDismiss = later) {
+    EmberDialog("Let ${BuildConfig.APP_NAME} open Heat VOD", onDismiss = later) {
         Text(
             "Allows a smoother experience when playing titles in the Heat VOD app.",
             style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
         )
         if (noScreen) Text(
-            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Usage access → Ember.",
+            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Usage access → ${BuildConfig.APP_NAME}.",
             style = EmberType.bodySm, color = Ember.outline,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

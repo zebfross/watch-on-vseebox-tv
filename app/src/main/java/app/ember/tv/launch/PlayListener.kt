@@ -106,8 +106,8 @@ class PlayListenerService : Service() {
             Log.w(TAG, "Play on TV: can't open ${channel.name} (Ember isn't allowed over other apps)")
             Toast.makeText(
                 this,
-                "Ember couldn't open ${channel.name}: it needs permission to open apps while another app is on screen. " +
-                    "Open Ember to allow it (Settings → Play on TV).",
+                "${BuildConfig.APP_NAME} couldn't open ${channel.name}: it needs permission to open apps while another app is on screen. " +
+                    "Open ${BuildConfig.APP_NAME} to allow it (Settings → Play on TV).",
                 Toast.LENGTH_LONG,
             ).show()
             return
@@ -138,8 +138,8 @@ class PlayListenerService : Service() {
             Log.w(TAG, "Play on TV: can't open “$what” (Ember isn't allowed over other apps)")
             Toast.makeText(
                 this,
-                "Ember couldn't open “$what”: it needs permission to open titles while another app is on screen. " +
-                    "Open Ember to allow it (Settings → Play on TV).",
+                "${BuildConfig.APP_NAME} couldn't open “$what”: it needs permission to open titles while another app is on screen. " +
+                    "Open ${BuildConfig.APP_NAME} to allow it (Settings → Play on TV).",
                 Toast.LENGTH_LONG,
             ).show()
             return
@@ -155,7 +155,7 @@ class PlayListenerService : Service() {
         }
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.icon)
-            .setContentTitle("Ember")
+            .setContentTitle(BuildConfig.APP_NAME)
             .setContentText("Ready for titles sent from the website")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)

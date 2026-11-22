@@ -84,7 +84,7 @@ private fun Brand() {
             Icon(Icons.MOVIE, size = 22.dp, tint = Ember.surfaceLowest)
         }
         Column {
-            Text("Ember", style = EmberType.headlineMd, color = Ember.primary)
+            Text(BuildConfig.APP_NAME, style = EmberType.headlineMd, color = Ember.primary)
             Text(app.ember.tv.BuildConfig.TAGLINE, style = EmberType.labelMd, color = Ember.onSurfaceVariant)
         }
     }
@@ -296,7 +296,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 UltraAutopilotSetting()
                 EmberButton("Sign out", session::clear, icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
                 Text(
-                    "Signing out forgets this TV's key. To cut it off completely, delete \"Ember TV\" under Settings → API keys on $siteHost.",
+                    "Signing out forgets this TV's key. To cut it off completely, delete \"${BuildConfig.APP_NAME} TV\" under Settings → API keys on $siteHost.",
                     style = EmberType.bodySm, color = Ember.outline,
                 )
             }
@@ -316,7 +316,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                     style = EmberType.bodySm, color = Ember.outline,
                 )
                 Text(
-                    "Ember is an independent project: not affiliated with or endorsed by vSeeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
+                    "${BuildConfig.APP_NAME} is an independent project: not affiliated with or endorsed by vSeeBox, Heat VOD, VOD Ultra, IMDb, Rotten Tomatoes, Metacritic or TMDB.",
                     style = EmberType.bodySm, color = Ember.outline,
                 )
             }
@@ -379,14 +379,14 @@ private fun PlayOnTvSetting() {
         )
         if (!allowed) {
             Text(
-                "Titles open here only while Ember is on screen. To have them open any time, allow Ember to display over other apps.",
+                "Titles open here only while the app is on screen. To have them open any time, allow it to display over other apps.",
                 style = EmberType.bodySm, color = Ember.onSurfaceVariant,
             )
             EmberButton("Allow over other apps", {
                 noScreen = !listener.askToOpenFromBackground(context)
             }, icon = Icons.OPEN)
             if (noScreen) Text(
-                "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Display over other apps → Ember.",
+                "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Display over other apps → ${BuildConfig.APP_NAME}.",
                 style = EmberType.bodySm, color = Ember.outline,
             )
         }
@@ -427,7 +427,7 @@ private fun HeatVodStartSetting() {
             noScreen = !ready.askForAccess(context)
         }, icon = Icons.OPEN)
         if (noScreen) Text(
-            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Usage access → Ember.",
+            "This box doesn't open that screen directly. Look in Settings → Apps → Special app access → Usage access → ${BuildConfig.APP_NAME}.",
             style = EmberType.bodySm, color = Ember.outline,
         )
     }
@@ -447,7 +447,7 @@ private fun UltraAutopilotSetting() {
         Text("Autopilot · experimental", style = EmberType.titleMd, color = Ember.onSurface)
         Text(
             if (on) "On: picking a live channel switches Heat Live to it, VOD Ultra titles start playing, and titles open in Heat VOD as soon as it's ready."
-            else "Ember can press the buttons for you: switch Heat Live to the channel you pick, and start VOD Ultra titles. Android asks you to turn it on yourself, once:",
+            else "The app can press the buttons for you: switch Heat Live to the channel you pick, and start VOD Ultra titles. Android asks you to turn it on yourself, once:",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
         if (!on) app.ember.tv.ui.account.AutopilotSteps(onOn = { on = true })
@@ -468,9 +468,9 @@ private fun UpdateSetting(api: Api) {
         Text(
             when (val s = state) {
                 is app.ember.tv.update.Updater.State.Checking -> "Checking…"
-                is app.ember.tv.update.Updater.State.UpToDate -> "Ember ${BuildConfig.VERSION_NAME} is the newest."
-                is app.ember.tv.update.Updater.State.Available -> "Ember ${s.version.versionName} is out (you have ${BuildConfig.VERSION_NAME})."
-                else -> "Ember ${BuildConfig.VERSION_NAME}. It checks for updates when it opens."
+                is app.ember.tv.update.Updater.State.UpToDate -> "${BuildConfig.APP_NAME} ${BuildConfig.VERSION_NAME} is the newest."
+                is app.ember.tv.update.Updater.State.Available -> "${BuildConfig.APP_NAME} ${s.version.versionName} is out (you have ${BuildConfig.VERSION_NAME})."
+                else -> "${BuildConfig.APP_NAME} ${BuildConfig.VERSION_NAME}. It checks for updates when it opens."
             },
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
@@ -497,12 +497,12 @@ private fun SupportSection(api: Api) {
         Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).focusCard().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Support Ember", style = EmberType.titleMd, color = Ember.onSurface)
+        Text("Support ${BuildConfig.APP_NAME}", style = EmberType.titleMd, color = Ember.onSurface)
         Box(Modifier.size(112.dp).clip(Rounded).background(Color.White), contentAlignment = Alignment.Center) {
             QrCode(link, Modifier.size(100.dp))
         }
         Text(
-            "Ember and Watch on vSeeBox are free and independent. If they help you, scan to chip in from your phone.",
+            "Watch on vSeeBox is free and independent. If it helps you, scan to chip in from your phone.",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
         Text(link.removePrefix("https://"), style = EmberType.labelMd, color = Ember.primary)

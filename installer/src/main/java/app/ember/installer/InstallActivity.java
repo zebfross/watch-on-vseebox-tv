@@ -85,18 +85,18 @@ public class InstallActivity extends Activity {
     private void refresh() {
         PackageInfo ember = installedEmber();
         if (ember != null && restricted()) {
-            show("Remove the old Ember first",
-                "Ember is installed in a way that keeps its autopilot switched off for good "
+            show("Remove the old copy first",
+                "The app is installed in a way that keeps its autopilot turned off for good "
                     + "(Android restricts apps installed from a downloaded file). Remove it, then "
                     + "this installs it again so everything works. You'll sign in once more.",
-                "Remove the old Ember", v -> removeOldEmber(), null, null);
+                "Remove the old copy", v -> removeOldEmber(), null, null);
         } else if (ember != null && installedByMe()) {
-            show("Ember is installed",
-                "You can remove this installer now: Ember keeps itself up to date.",
-                "Open Ember", v -> openEmber(), "Remove the installer", v -> removeMe());
+            show("Watch on vSeeBox is installed",
+                "You can remove this installer now: the app keeps itself up to date.",
+                "Open Watch on vSeeBox", v -> openEmber(), "Remove the installer", v -> removeMe());
         } else {
-            show("Install Ember",
-                "Ember, the Watch on vSeeBox app for your TV. This downloads it and installs it "
+            show("Install Watch on vSeeBox",
+                "The Watch on vSeeBox app for your TV. This downloads it and installs it "
                     + "(Android asks you to confirm).",
                 "Install", v -> install(), null, null);
         }
@@ -125,7 +125,7 @@ public class InstallActivity extends Activity {
 
     private void failed(String why) {
         working = false;
-        show("Ember couldn't be installed", why, "Try again", v -> install(), null, null);
+        show("Watch on vSeeBox couldn't be installed", why, "Try again", v -> install(), null, null);
     }
 
     // ---- Ember on this box -----------------------------------------------
@@ -181,7 +181,7 @@ public class InstallActivity extends Activity {
 
     private void install() {
         working = true;
-        busy("Downloading Ember…", "");
+        busy("Downloading Watch on vSeeBox…", "");
         new Thread(() -> {
             try {
                 JSONObject v = new JSONObject(new String(get(BuildConfig.API_BASE + "/api/app/version"), "UTF-8"));
@@ -192,7 +192,7 @@ public class InstallActivity extends Activity {
                 File apk = new File(getCacheDir(), "ember.apk");
                 String got = download(url, apk, v.optLong("size", 0));
                 if (!got.equalsIgnoreCase(want)) throw new Exception("The download didn't check out. Try again.");
-                main.post(() -> busy("Installing Ember " + version + "…", "Android asks you to confirm: choose Install."));
+                main.post(() -> busy("Installing Watch on vSeeBox " + version + "…", "Android asks you to confirm: choose Install."));
                 commit(apk);
             } catch (Exception e) {
                 Log.e(TAG, "install failed", e);
@@ -279,10 +279,10 @@ public class InstallActivity extends Activity {
             case PackageInstaller.STATUS_SUCCESS:
                 working = false;
                 new File(getCacheDir(), "ember.apk").delete();
-                show("Ember is installed",
+                show("Watch on vSeeBox is installed",
                     "Open it, and sign in with your phone. You can remove this installer now: "
-                        + "Ember keeps itself up to date.",
-                    "Open Ember", v -> openEmber(), "Remove the installer", v -> removeMe());
+                        + "the app keeps itself up to date.",
+                    "Open Watch on vSeeBox", v -> openEmber(), "Remove the installer", v -> removeMe());
                 break;
             case PackageInstaller.STATUS_FAILURE_ABORTED:
                 working = false;
@@ -292,7 +292,7 @@ public class InstallActivity extends Activity {
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 Log.w(TAG, "install status " + status + ": " + msg);
                 failed(status == PackageInstaller.STATUS_FAILURE_CONFLICT
-                    ? "Another Ember is in the way. Remove it from Settings → Apps, then try again."
+                    ? "Another copy of the app is in the way. Remove it from Settings → Apps, then try again."
                     : "Android said: " + (msg != null ? msg : "it didn't work") + ".");
             }
         }

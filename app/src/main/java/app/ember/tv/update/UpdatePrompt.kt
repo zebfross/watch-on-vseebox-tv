@@ -45,26 +45,26 @@ fun UpdatePrompt() {
     val s = state
     if (Updater.dismissed && (s is State.Available || s is State.NeedsPermission)) return
     when (s) {
-        is State.Available -> EmberDialog("Ember ${s.version.versionName} is out", ::later) {
+        is State.Available -> EmberDialog("${BuildConfig.APP_NAME} ${s.version.versionName} is out", ::later) {
             Text(
                 "You have ${BuildConfig.VERSION_NAME}." + if (s.version.notes.isNotBlank()) " New: ${s.version.notes}" else "",
                 style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
             )
             Buttons(first, "Update now", { go(s.version) }, "Later", ::later)
         }
-        is State.NeedsPermission -> EmberDialog("Allow Ember to install its update", ::later) {
+        is State.NeedsPermission -> EmberDialog("Allow ${BuildConfig.APP_NAME} to install its update", ::later) {
             Text(
-                "In the Settings screen that opened, switch on \"Allow from this source\" for Ember, press Back, then choose Update now.",
+                "In the Settings screen that opened, turn on \"Allow from this source\" for ${BuildConfig.APP_NAME}, press Back, then choose Update now.",
                 style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
             )
             Buttons(first, "Update now", { go(s.version) }, "Later", ::later)
         }
-        is State.Downloading -> EmberDialog("Downloading Ember ${s.version.versionName}", {}) {
+        is State.Downloading -> EmberDialog("Downloading ${BuildConfig.APP_NAME} ${s.version.versionName}", {}) {
             Text("${(s.done * 100).toInt()}%", style = EmberType.headlineMd, color = Ember.primary)
         }
-        is State.Installing -> EmberDialog("Installing Ember ${s.version.versionName}", {}) {
+        is State.Installing -> EmberDialog("Installing ${BuildConfig.APP_NAME} ${s.version.versionName}", {}) {
             Text(
-                "Android asks you to confirm. Ember closes and opens again as the new version.",
+                "Android asks you to confirm. The app closes and opens again as the new version.",
                 style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
             )
         }

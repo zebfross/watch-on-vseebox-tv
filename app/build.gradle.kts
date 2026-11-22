@@ -14,8 +14,8 @@ android {
         // TV boxes in the wild run old Android; Compose supports 21+.
         minSdk = 21
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.1.12"
+        versionCode = 14
+        versionName = "0.1.13"
 
         // Where the app's API lives. Override per build with
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080
@@ -73,6 +73,9 @@ android {
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "AUTOPILOT", "true")
             buildConfigField("String", "STORE", "\"sideload\"")
+            // The name people see: the website build is the site's own app.
+            buildConfigField("String", "APP_NAME", "\"Watch on vSeeBox\"")
+            resValue("string", "app_name", "Watch on vSeeBox")
             buildConfigField("String", "TAGLINE", "\"Works with Heat VOD and VOD Ultra\"")
             buildConfigField("String", "SIDEBAR_TAGLINE", "\"Works with Heat VOD\"")
         }
@@ -83,6 +86,9 @@ android {
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "AUTOPILOT", "false")
             buildConfigField("String", "STORE", "\"play\"")
+            // Play keeps "Ember": a store listing named after vSeeBox would
+            // likely be rejected.
+            buildConfigField("String", "APP_NAME", "\"Ember\"")
             // Under the logo: neutral in the store build (reviewers see it first).
             buildConfigField("String", "TAGLINE", "\"Your movie & TV guide\"")
             buildConfigField("String", "SIDEBAR_TAGLINE", "\"Your movie & TV guide\"")

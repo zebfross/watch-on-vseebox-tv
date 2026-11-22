@@ -205,7 +205,15 @@ private fun Brand() {
         Column {
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(color = Ember.primary)) { append("EMBER") }
+                    // "Watch on vSeeBox" like the website's logo ("vSeeBox" in
+                    // the accent; never upper-cased), or "EMBER" (Play).
+                    val name = app.ember.tv.BuildConfig.APP_NAME
+                    if (name.startsWith("Watch on ")) {
+                        withStyle(SpanStyle(color = Ember.onSurface)) { append("Watch on ") }
+                        withStyle(SpanStyle(color = Ember.primary)) { append(name.removePrefix("Watch on ")) }
+                    } else {
+                        withStyle(SpanStyle(color = Ember.primary)) { append(name.uppercase()) }
+                    }
                 },
                 style = EmberType.headlineSm,
             )
@@ -255,6 +263,6 @@ private fun HintBar(hints: List<Pair<String, String>>) {
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("EMBER", style = EmberType.labelSm, color = Ember.onSurfaceVariant)
+        Text(app.ember.tv.BuildConfig.APP_NAME.let { if (it == "Ember") "EMBER" else it }, style = EmberType.labelSm, color = Ember.onSurfaceVariant)
     }
 }

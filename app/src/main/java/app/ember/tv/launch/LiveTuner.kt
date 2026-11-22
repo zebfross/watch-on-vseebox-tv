@@ -18,7 +18,8 @@ import android.widget.Toast
  *
  * 1. player (`focus_catcher`): press OK (Android 13's DPAD accessibility
  *    action), which opens the channel list;
- * 2. channel list: move to Search (`tv_item_tag`) and press OK;
+ * 2. channel list: move to Search (`tv_item_tag`, the first tab: scroll
+ *    `rv_fragment_channel_tag` up to it) and press OK;
  * 3. search: click the on-screen keyboard's keys
  *    (`tv_item_fragment_menu_search_key`; space, `.` and `'` have their own
  *    ids) to type the start of the channel's name: Heat Live matches names
@@ -46,6 +47,7 @@ object LiveTuner {
         internal var playerSeenAt = 0L
         internal var menuPresses = 0
         internal var scrolls = 0
+        internal var tagScrolls = 0
         internal var pickedAt = 0L
     }
 
@@ -121,7 +123,21 @@ object LiveTuner {
         if (tags.isNotEmpty()) {
             if (since < MENU_GAP_MS) return null
             val search = tags.firstOrNull { it.text?.toString()?.trim().equals("Search", ignoreCase = true) }
-                ?: return Result.NotFound
+            if (search == null) {
+                // Search is the first tab, above Add Group and All; the list
+                // opens scrolled to the current category, so it's often out
+                // of view. Scroll the tabs back up to it.
+                val list = node(root, "rv_fragment_channel_tag")
+                if (list != null && t.tagScrolls < MAX_TAG_SCROLLS &&
+                    list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                ) {
+                    t.tagScrolls++
+                    Log.d(TAG, "live autopilot: scrolling the tabs up to Search")
+                    t.lastActionAt = now
+                    return null
+                }
+                return Result.NotFound
+            }
             if (!search.isFocused) {
                 search.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             } else {
@@ -204,6 +220,8 @@ object LiveTuner {
 
     private const val MAX_TYPED = 12
     private const val MAX_SCROLLS = 6
+    /** Up the category tabs to Search (there are ~70). */
+    private const val MAX_TAG_SCROLLS = 12
     /** Between keys: results refresh as each one's typed. */
     private const val KEY_GAP_MS = 450L
     private const val MENU_GAP_MS = 700L

@@ -32,9 +32,9 @@ import app.ember.tv.ui.theme.EmberType
 
 /**
  * "Let Ember press the buttons for you": the autopilot (website build only)
- * switches Heat Live to a channel and starts VOD Ultra titles. Asked when
- * Ember starts, at most once a day, until it's on; Not now means never again
- * (Settings still has it).
+ * switches Heat Live to a channel and starts VOD Ultra titles. Asked once
+ * signed in (MainActivity), at most once a day, until it's on; Not now means
+ * never again (Settings still has it).
  */
 object AutopilotPrompt {
     private const val PREFS = "autopilot_prompt"
@@ -92,20 +92,20 @@ fun AutopilotSteps(focus: FocusRequester? = null, onOn: () -> Unit = {}, extraBu
                 // Installed from a downloaded file: Android keeps the switch
                 // off for good, and TV settings can't lift that.
                 AutopilotStep.Reinstall ->
-                    "Android won't let it be switched on here: this copy of Ember was installed from a downloaded file. " +
-                        "Install Ember again with Ember Installer: open Downloader and type ${AutopilotSetup.INSTALLER_CODE}. " +
-                        "It replaces this copy (sign in again afterwards), and then the switch works."
-                AutopilotStep.TurnOn -> "Turn on \"Ember: VOD Ultra autopilot\" (choose Enable, then OK), then press BACK."
+                    "Android won't let it be turned on here: this copy of the app was installed from a downloaded file. " +
+                        "Install it again with ${BuildConfig.APP_NAME} Installer: open Downloader and type ${AutopilotSetup.INSTALLER_CODE}. " +
+                        "It replaces this copy (sign in again afterwards), and then the setting works."
+                AutopilotStep.TurnOn -> "Turn on \"${BuildConfig.APP_NAME} autopilot\" (choose Enable, then OK), then press BACK."
             },
             style = EmberType.bodyMd,
             color = if (step == AutopilotStep.On) Ember.primary else Ember.onSurface,
         )
         if (noScreen) Text(
-            "This box doesn't open that screen directly. Look in Settings → Accessibility → Ember.",
+            "This box doesn't open that screen directly. Look in Settings → Accessibility → ${BuildConfig.APP_NAME} autopilot.",
             style = EmberType.bodySm, color = Ember.outline,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (step == AutopilotStep.TurnOn) EmberButton("Open the switch", {
+            if (step == AutopilotStep.TurnOn) EmberButton("Open the setting", {
                 noScreen = !AutopilotSetup.openSwitch(context)
                 refresh++
             }, if (focus != null) Modifier.focusRequester(focus) else Modifier, icon = Icons.OPEN)
@@ -118,9 +118,9 @@ fun AutopilotSteps(focus: FocusRequester? = null, onOn: () -> Unit = {}, extraBu
 fun AutopilotDialog(onDone: () -> Unit) {
     val context = LocalContext.current
     val focus = remember { FocusRequester() }
-    EmberDialog("Let Ember press the buttons for you", onDismiss = { AutopilotPrompt.later(context); onDone() }) {
+    EmberDialog("Let the app press the buttons for you", onDismiss = { AutopilotPrompt.later(context); onDone() }) {
         Text(
-            "With Ember's autopilot on, picking a live channel switches Heat Live to it, and VOD Ultra titles start playing, " +
+            "With the autopilot on, picking a live channel switches Heat Live to it, and VOD Ultra titles start playing, " +
                 "as if you pressed the buttons. Android asks you to turn it on yourself, once.",
             style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
         )

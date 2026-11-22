@@ -62,8 +62,8 @@ fun watch(
         val ep = ultraEpisode?.let { " season ${it.first}, episode ${it.second} of" }.orEmpty()
         when {
             !WatchLauncher.openVodUltra(context, fresh = autopilot) -> "VOD Ultra isn't installed on this box."
-            autopilot && ultraEpisode != null -> "VOD Ultra is opening: Ember will find$ep \"${card.title}\" and play it."
-            autopilot -> "VOD Ultra is opening: Ember will find \"${card.title}\" and press Play."
+            autopilot && ultraEpisode != null -> "VOD Ultra is opening: the autopilot will find$ep \"${card.title}\" and play it."
+            autopilot -> "VOD Ultra is opening: the autopilot will find \"${card.title}\" and press Play."
             else -> "VOD Ultra is opening: search for$ep \"${card.title}\" there."
         }
     }

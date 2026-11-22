@@ -117,11 +117,14 @@ private fun Main(app: EmberApp) {
     // Play on TV needs "Display over other apps": ask once signed in.
     var askPlayOnTv by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    // The website build's autopilot: asked on start, once a day, until it's on.
-    var askAutopilot by remember { mutableStateOf(AutopilotPrompt.due(ctx)) }
+    // The website build's autopilot: asked once signed in (not on a first
+    // look around), then on later starts once a day until it's on or
+    // declined. Turning it on covers Play on TV too, so that ask waits.
+    var askAutopilot by remember { mutableStateOf(false) }
     LaunchedEffect(signedIn) {
         if (signedIn) signingIn = false
-        if (signedIn && PlayOnTvPrompt.due(ctx, justSignedIn = !firstRun)) askPlayOnTv = true
+        if (signedIn && AutopilotPrompt.due(ctx)) askAutopilot = true
+        else if (signedIn && PlayOnTvPrompt.due(ctx, justSignedIn = !firstRun)) askPlayOnTv = true
         if (firstRun) { firstRun = false; return@LaunchedEffect }
         search.reload()
         if (signedIn) watchlists.refresh()
@@ -201,8 +204,8 @@ private fun Main(app: EmberApp) {
     LaunchedEffect(Unit) { Updater.check(app.api, quiet = true) }
     UpdatePrompt()
 
-    if (askPlayOnTv && !signingIn) PlayOnTvPermissionDialog(onDone = { askPlayOnTv = false })
-    else if (askAutopilot && !signingIn && openTitle == null) AutopilotDialog(onDone = { askAutopilot = false })
+    if (askAutopilot && !signingIn && openTitle == null) AutopilotDialog(onDone = { askAutopilot = false })
+    else if (askPlayOnTv && !signingIn) PlayOnTvPermissionDialog(onDone = { askPlayOnTv = false })
 
     if (signingIn) {
         androidx.compose.ui.window.Dialog(
