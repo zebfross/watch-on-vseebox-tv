@@ -208,9 +208,20 @@ private fun Main(app: EmberApp) {
         if (signedIn) PlayListenerService.start(context) else PlayListenerService.stop(context)
     }
 
-    // Updates (the website build): a quiet check on startup; the offer, if
-    // any, shows over everything (update/UpdatePrompt.kt).
-    LaunchedEffect(Unit) { Updater.check(app.api, quiet = true) }
+    // Updates (the website build): a quiet check each time the app comes to
+    // the front (at most every half hour; Updater.checkIfDue), as well as on
+    // startup; the offer, if any, shows over everything (update/UpdatePrompt.kt).
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val updateScope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                updateScope.launch { Updater.checkIfDue(app.api) }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     UpdatePrompt()
 
     if (askAutopilot && !signingIn && openTitle == null) AutopilotDialog(onDone = { askAutopilot = false })

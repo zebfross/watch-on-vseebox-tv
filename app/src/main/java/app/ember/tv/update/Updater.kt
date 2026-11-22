@@ -60,6 +60,23 @@ object Updater {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    /** When the last quiet check ran (elapsedRealtime), for [checkIfDue]. */
+    @Volatile private var lastQuietCheck = 0L
+    private const val RECHECK_MS = 30 * 60_000L
+
+    /**
+     * Each time the app comes to the front: a quiet check, if the last one
+     * is half an hour old. TV boxes keep apps running for days, so checking
+     * only when it starts would rarely happen.
+     */
+    suspend fun checkIfDue(api: Api) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastQuietCheck != 0L && now - lastQuietCheck < RECHECK_MS) return
+        if (_state.value is State.Available) return
+        lastQuietCheck = now
+        check(api, quiet = true)
+    }
+
     /** Asks the site; [quiet]: on startup, failures stay silent. */
     suspend fun check(api: Api, quiet: Boolean) {
         if (!BuildConfig.SELF_UPDATE) return
