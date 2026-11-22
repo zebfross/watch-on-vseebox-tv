@@ -87,13 +87,17 @@ data class SearchState(
     val message: String? = null,
 )
 
-class SearchViewModel(private val api: Api) : ViewModel() {
-    private val _state = MutableStateFlow(SearchState())
+/** [initial]: the saved default filters (Session.defaultFilters), Home's start. */
+class SearchViewModel(private val api: Api, initial: Filters = Filters()) : ViewModel() {
+    private val _state = MutableStateFlow(SearchState(filters = initial))
     val state: StateFlow<SearchState> = _state
     private var job: Job? = null
+    /** They've searched or changed a filter: a default arriving late is left alone. */
+    private var touched = false
 
     init {
-        // Home opens on the site's homepage list: most popular, no filters.
+        // Home opens on the site's homepage list: most popular, and the saved
+        // default filters, if any.
         run("", immediate = true)
         loadLists()
     }
@@ -108,13 +112,25 @@ class SearchViewModel(private val api: Api) : ViewModel() {
         viewModelScope.launch { runCatching { api.lists() }.onSuccess { l -> _state.update { it.copy(lists = l) } } }
     }
 
+    /**
+     * The account's default filters, fetched after start: Home switches to
+     * them, unless they've already searched or changed a filter.
+     */
+    fun applyDefault(f: Filters) {
+        if (touched || f == _state.value.filters) return
+        _state.update { it.copy(filters = f) }
+        run(_state.value.query, immediate = true)
+    }
+
     fun setQuery(q: String) {
+        touched = true
         _state.update { it.copy(query = q) }
         run(q, immediate = false)
     }
 
     /** New filters: search again at once (the pickers apply each change as it's made). */
     fun setFilters(f: Filters) {
+        touched = true
         _state.update { it.copy(filters = f) }
         run(_state.value.query, immediate = true)
     }

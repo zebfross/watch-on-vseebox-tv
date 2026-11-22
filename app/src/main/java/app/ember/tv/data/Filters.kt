@@ -38,6 +38,40 @@ data class Filters(
             yearMin != null || yearMax != null, imdbMin != null, rtMin != null, votesMin != null, fourK,
         ).count { it }
 
+    companion object {
+        /**
+         * The website's query string ("lang=en&type=movie": a saved default)
+         * as filters. Lenient, as the site's parser: unknown or malformed
+         * parts are left out.
+         */
+        fun fromQuery(qs: String): Filters {
+            val p = qs.split("&").mapNotNull { kv ->
+                val i = kv.indexOf('=')
+                if (i <= 0) null
+                else runCatching {
+                    java.net.URLDecoder.decode(kv.substring(0, i), "UTF-8") to java.net.URLDecoder.decode(kv.substring(i + 1), "UTF-8")
+                }.getOrNull()
+            }.toMap()
+            fun csv(k: String) = p[k]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+            return Filters(
+                type = p["type"]?.takeIf { it == "movie" || it == "show" },
+                genres = csv("genre"),
+                allGenres = p["genre_mode"] == "all",
+                langs = csv("lang"),
+                services = csv("service"),
+                networks = csv("network"),
+                networkGroups = csv("network_group"),
+                yearMin = p["year_min"]?.toIntOrNull(),
+                yearMax = p["year_max"]?.toIntOrNull(),
+                imdbMin = p["imdb_min"]?.toDoubleOrNull(),
+                rtMin = p["rt_min"]?.toIntOrNull(),
+                votesMin = p["votes_min"]?.toIntOrNull(),
+                fourK = p["quality"]?.lowercase(Locale.ROOT) == "4k",
+                sort = p["sort"]?.takeIf { s -> Sorts.all.any { it.first == s } },
+            )
+        }
+    }
+
     /** The search's query parameters, in the website's names. */
     fun params(query: String, page: Int): List<Pair<String, String>> = buildList {
         if (query.isNotBlank()) add("q" to query.trim())

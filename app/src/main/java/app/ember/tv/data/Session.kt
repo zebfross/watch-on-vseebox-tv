@@ -13,6 +13,14 @@ class Session(context: Context) {
     val token: String? get() = prefs.getString(KEY_TOKEN, null)
     val email: String? get() = prefs.getString(KEY_EMAIL, null)
 
+    /**
+     * The account's default filters (Me.defaultFilters, "lang=en"), kept so
+     * Home starts from them at once; cleared with the rest on sign-out.
+     */
+    var defaultFilters: String
+        get() = prefs.getString(KEY_DEFAULTS, "") ?: ""
+        set(v) { prefs.edit().putString(KEY_DEFAULTS, v).apply() }
+
     fun save(token: String, email: String) {
         prefs.edit().putString(KEY_TOKEN, token).putString(KEY_EMAIL, email).apply()
         _signedIn.value = true
@@ -26,5 +34,6 @@ class Session(context: Context) {
     private companion object {
         const val KEY_TOKEN = "token"
         const val KEY_EMAIL = "email"
+        const val KEY_DEFAULTS = "default_filters"
     }
 }

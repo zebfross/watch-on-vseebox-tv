@@ -87,7 +87,12 @@ data class Facets(
 )
 
 @Serializable
-data class Me(val email: String, @SerialName("display_name") val displayName: String? = null)
+data class Me(
+    val email: String,
+    @SerialName("display_name") val displayName: String? = null,
+    /** The filters Home starts from ("lang=en"), saved on the website; "" for none. */
+    @SerialName("default_filters") val defaultFilters: String = "",
+)
 
 @Serializable
 data class NewKeyResponse(val token: String)

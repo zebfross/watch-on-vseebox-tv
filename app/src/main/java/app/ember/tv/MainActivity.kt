@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import app.ember.tv.data.Api
 import app.ember.tv.data.Card
+import app.ember.tv.data.Filters
 import app.ember.tv.launch.PlayListenerService
 import app.ember.tv.ui.account.AutopilotDialog
 import app.ember.tv.ui.account.AutopilotPrompt
@@ -102,7 +103,15 @@ private fun Main(app: EmberApp) {
     val navFocus = remember { FocusRequester() }
     val contentFocus = remember(screen) { FocusRequester() }
     val watchlists: WatchlistsViewModel = viewModel { WatchlistsViewModel(app.api) }
-    val search: SearchViewModel = viewModel { SearchViewModel(app.api) }
+    val search: SearchViewModel = viewModel { SearchViewModel(app.api, Filters.fromQuery(app.session.defaultFilters)) }
+    // The account's default filters (saved on the website): kept for the next
+    // start, and applied now if Home hasn't been touched.
+    LaunchedEffect(signedIn) {
+        if (!signedIn) return@LaunchedEffect
+        val me = runCatching { app.api.me() }.getOrNull() ?: return@LaunchedEffect
+        app.session.defaultFilters = me.defaultFilters
+        search.applyDefault(Filters.fromQuery(me.defaultFilters))
+    }
     val live: LiveViewModel = viewModel { LiveViewModel(app.api) }
     // Live TV's Starred filter: the channels starred on the site.
     LaunchedEffect(signedIn) { live.setSignedIn(signedIn) }
