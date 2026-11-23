@@ -284,6 +284,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 Row("Server", siteHost)
                 Row("Version", BuildConfig.VERSION_NAME)
             }
+            ReportProblemSetting(api, signedIn)
             HeatVodStartSetting()
             if (email == null) {
                 EmberButton("Sign in", onSignIn, icon = Icons.PERSON, kind = ButtonKind.Primary)
@@ -453,6 +454,69 @@ private fun UltraAutopilotSetting() {
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
         if (!on) app.ember.tv.ui.account.AutopilotSteps(onOn = { on = true })
+    }
+}
+
+/**
+ * Report a problem: pick what's wrong (no typing on a remote), and the app
+ * sends it with the details we'd otherwise ask for (data/Diagnostics.kt):
+ * the box, Android, how it was installed, the autopilot's state, the other
+ * apps' versions and its recent log. Shows the report's number after.
+ */
+@Composable
+private fun ReportProblemSetting(api: Api, signedIn: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    // null: closed; "": choosing; else what's happening.
+    var step by remember { mutableStateOf<String?>(null) }
+    var sentId by remember { mutableStateOf<Int?>(null) }
+    val firstChoice = remember { FocusRequester() }
+    val doneButton = remember { FocusRequester() }
+    Column(
+        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Something not working?", style = EmberType.titleMd, color = Ember.onSurface)
+        when {
+            step == null -> {
+                Text(
+                    "Send us a report: pick what's wrong, and the app adds this box's details, so we don't have to ask.",
+                    style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+                )
+                EmberButton("Report a problem", { sentId = null; step = "" }, icon = Icons.INFO)
+            }
+            step == "" -> {
+                Text("What's wrong?", style = EmberType.bodySm, color = Ember.onSurfaceVariant)
+                app.ember.tv.data.Diagnostics.problems.forEachIndexed { i, problem ->
+                    EmberButton(problem, {
+                        step = "Sending…"
+                        scope.launch {
+                            step = try {
+                                val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    app.ember.tv.data.Diagnostics.collect(context, problem, signedIn)
+                                }
+                                sentId = api.reportProblem(app.ember.tv.data.Telemetry.installId(context), report, problem)
+                                "sent"
+                            } catch (e: Exception) {
+                                "Couldn't send it: ${e.message ?: "no connection"}. Try again in a moment."
+                            }
+                        }
+                    }, modifier = if (i == 0) Modifier.focusRequester(firstChoice) else Modifier)
+                }
+                EmberButton("Cancel", { step = null }, icon = Icons.CLOSE)
+                LaunchedEffect(Unit) { repeat(10) { if (runCatching { firstChoice.requestFocus() }.isSuccess) return@LaunchedEffect; delay(50) } }
+            }
+            step == "Sending…" -> Text("Sending…", style = EmberType.bodySm, color = Ember.onSurfaceVariant)
+            else -> {
+                Text(
+                    if (step == "sent") "Sent: report #$sentId. Thanks! It has this box's model, Android version, how the app was installed, the autopilot's state, the apps' versions and the app's recent log."
+                    else step.orEmpty(),
+                    style = EmberType.bodySm, color = if (step == "sent") Ember.onSurface else Ember.error,
+                )
+                EmberButton("Done", { step = null }, modifier = Modifier.focusRequester(doneButton))
+                LaunchedEffect(step) { repeat(10) { if (runCatching { doneButton.requestFocus() }.isSuccess) return@LaunchedEffect; delay(50) } }
+            }
+        }
     }
 }
 

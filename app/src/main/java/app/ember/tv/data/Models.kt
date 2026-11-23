@@ -216,3 +216,7 @@ data class LiveNowResponse(
 /** GET /api/favorites/channels: the slugs of the channels starred on the site. */
 @Serializable
 data class FavoriteChannels(val channels: List<String> = emptyList())
+
+/** POST /api/app/report: the report's number. */
+@Serializable
+data class ReportSent(val id: Int)

@@ -33,6 +33,11 @@
         <!-- Live TV: opened from the Live screen (launch/LiveLauncher.kt). -->
         <package android:name="com.google.heatlivebackup" />
         <package android:name="com.google.heatlive" />
+        <!-- Their versions, for Settings → Report a problem (data/Diagnostics.kt). -->
+        <package android:name="com.google.liveultra" />
+        <package android:name="com.google.liveultraplus" />
+        <package android:name="app.ember.installer" />
+        <package android:name="com.esaba.downloader" />
     </queries>
 
     <application

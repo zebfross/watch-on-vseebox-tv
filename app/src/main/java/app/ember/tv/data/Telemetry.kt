@@ -95,7 +95,8 @@ object Telemetry {
         }
     }
 
-    private fun installId(context: Context): String {
+    /** This install's random id (also on its problem reports). */
+    fun installId(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getString(KEY_ID, null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString(KEY_ID, it).apply()

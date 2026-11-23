@@ -228,6 +228,23 @@ class Api(private val session: Session) {
     suspend fun starChannel(slug: String, on: Boolean): List<String> =
         send<FavoriteChannels>(if (on) "PUT" else "DELETE", "/api/favorites/channels/$slug").channels
 
+    /**
+     * Settings → Report a problem (data/Diagnostics.kt): sends the report,
+     * with this TV's key when it has one so the site knows who it's from.
+     * The report's number, to tell the person.
+     */
+    suspend fun reportProblem(installId: String, report: Diagnostics.Report, problem: String): Int {
+        val payload = buildJsonObject {
+            put("install_id", installId)
+            put("version", BuildConfig.VERSION_NAME)
+            put("problem", problem)
+            put("summary", report.summary)
+            put("info", report.info.toString())
+            put("logs", report.logs)
+        }
+        return send<ReportSent>("POST", "/api/app/report", payload.toString()).id
+    }
+
     // ---- plumbing ----------------------------------------------------------
 
     private suspend inline fun <reified T> get(path: String): T = call(Request.Builder().url(base + path).get())
