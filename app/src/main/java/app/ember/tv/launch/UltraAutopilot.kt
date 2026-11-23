@@ -63,9 +63,10 @@ class UltraAutopilot : AccessibilityService() {
             }
             return
         }
-        // Screens settle over several events: act once they've quietened.
+        // Screens settle over several events: act once they've quietened
+        // (sooner while scrolling to an episode: see EPISODE_STEP_MS).
         handler.removeCallbacks(tick)
-        handler.postDelayed(tick, 350)
+        handler.postDelayed(tick, if (scrollingToEpisode()) 200 else 350)
     }
 
     override fun onInterrupt() {}
@@ -188,7 +189,7 @@ class UltraAutopilot : AccessibilityService() {
         }
         // Keep checking while waiting (results load without much event traffic).
         handler.removeCallbacks(tick)
-        handler.postDelayed(tick, 1_000)
+        handler.postDelayed(tick, if (scrollingToEpisode()) EPISODE_STEP_MS else 1_000)
 
         val root = rootInActiveWindow
         Log.d(TAG, "autopilot: ${p.stage}, window ${root?.packageName}")
@@ -328,6 +329,9 @@ class UltraAutopilot : AccessibilityService() {
         return false
     }
 
+    /** On the title page, scrolling to one episode: steps come quicker. */
+    private fun scrollingToEpisode(): Boolean = pending?.let { it.episode != null && it.stage == Stage.Opened } ?: false
+
     /** Stops, leaving the person on the title page. */
     private fun give(p: Pending, why: String) {
         Log.i(TAG, "autopilot: \"${p.title}\": $why; left on its page")
@@ -370,6 +374,12 @@ class UltraAutopilot : AccessibilityService() {
     companion object {
         private const val TAG = "Ember"
         private const val MAX_SCROLLS = 40
+        /**
+         * Between steps while scrolling to an episode: time for a scroll to
+         * settle before the next look (it was 1 s a step: Yu-Gi-Oh! S1 E15
+         * took ~18 s, 2026-11-22).
+         */
+        private const val EPISODE_STEP_MS = 450L
         /** How long after Play to look for VOD Ultra's resume question. */
         private const val RESUME_WATCH_MS = 15_000L
         private val SEASON = Regex("""^\s*Season\s+(\d+)""", RegexOption.IGNORE_CASE)
