@@ -291,17 +291,29 @@ class UltraAutopilot : AccessibilityService() {
         }
         // Its row: the episode list just below the header.
         val hb = Rect().also { header.getBoundsInScreen(it) }
+        val sb = Rect().also { seasons.getBoundsInScreen(it) }
+        // The header at the bottom of the screen, its row below the edge
+        // (Yu-Gi-Oh! season 1, 2026-11-22): scroll the seasons up to it.
+        val bringUp = {
+            p.scrolls++
+            if (!seasons.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) give(p, "season $season's episodes are out of reach")
+            false
+        }
         val row = all(root, "row_content")
             .map { it to Rect().also { r -> it.getBoundsInScreen(r) } }
             .filter { it.second.top >= hb.top }
-            .minByOrNull { it.second.top }?.first ?: return false
+            .minByOrNull { it.second.top }?.first ?: return bringUp()
         val rb = Rect().also { row.getBoundsInScreen(it) }
         val eps = all(root, "tv_item_series_episode").mapNotNull { t ->
             val b = Rect().also { t.getBoundsInScreen(it) }
             if (b.top < rb.top || b.bottom > rb.bottom + 2) return@mapNotNull null
             EPISODE.find(t.text?.toString().orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.let { Triple(it, t, b.left) }
         }.sortedBy { it.third }
-        if (eps.isEmpty()) return false
+        if (eps.isEmpty()) {
+            // Cut off by the bottom of the list: up it comes. Otherwise it's
+            // still loading.
+            return if (rb.bottom >= sb.bottom - 4) bringUp() else false
+        }
         eps.firstOrNull { it.first == episode }?.let { click(it.second); return true }
         // Which way the row runs (newest first, as a rule).
         val descending = eps.size < 2 || eps.first().first > eps.last().first
