@@ -323,9 +323,14 @@ class UltraAutopilot : AccessibilityService() {
         val inside = episode > numbers.min() && episode < numbers.max()
         if (inside) { give(p, "no episode $episode in season $season"); return false }
         p.scrolls++
-        if (!row.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
-            give(p, "no episode $episode in season $season")
-        }
+        // A TV row: one scroll moves it one episode. So as many as the
+        // episode is away (up to ROW_MOVES a step), then look again.
+        val away = if (forward == descending) numbers.min() - episode else episode - numbers.max()
+        val moves = kotlin.math.abs(away).coerceIn(1, ROW_MOVES)
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        var moved = 0
+        while (moved < moves && row.performAction(action)) moved++
+        if (moved == 0) give(p, "no episode $episode in season $season")
         return false
     }
 
@@ -380,6 +385,8 @@ class UltraAutopilot : AccessibilityService() {
          * took ~18 s, 2026-11-22).
          */
         private const val EPISODE_STEP_MS = 450L
+        /** Most scrolls of an episode row at once (each moves it one episode). */
+        private const val ROW_MOVES = 12
         /** How long after Play to look for VOD Ultra's resume question. */
         private const val RESUME_WATCH_MS = 15_000L
         private val SEASON = Regex("""^\s*Season\s+(\d+)""", RegexOption.IGNORE_CASE)
