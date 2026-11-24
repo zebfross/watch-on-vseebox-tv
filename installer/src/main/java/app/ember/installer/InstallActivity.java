@@ -42,7 +42,8 @@ import java.security.MessageDigest;
  * own updater does), downloads it, checks its SHA-256, and installs it
  * through a PackageInstaller session. Installed that way (not by opening a
  * downloaded APK), Ember isn't under Android's "restricted settings", so its
- * autopilot can be switched on. An Ember already installed the restricted
+ * autopilot can be switched on. On Android 7 to 12 it opens the file in
+ * Android's installer instead (see classic()). An Ember already installed the restricted
  * way keeps the restriction through updates (Android 13 and 14), so it's
  * removed first, with the person's OK. When done: Open Ember, and remove this
  * installer.
@@ -191,6 +192,10 @@ public class InstallActivity extends Activity {
     }
 
     private boolean installedByMe() {
+        // Android 12 and older: installed through Android's own installer
+        // (classic()), which it then names as the installer; and there's no
+        // "restricted settings" to have avoided, so any copy of ours will do.
+        if (classic()) return true;
         try {
             String by = Build.VERSION.SDK_INT >= 30
                 ? getPackageManager().getInstallSourceInfo(EMBER).getInstallingPackageName()
@@ -234,7 +239,8 @@ public class InstallActivity extends Activity {
                 String got = download(url, apk, v.optLong("size", 0));
                 if (!got.equalsIgnoreCase(want)) throw new Exception("The download didn't check out. Try again.");
                 main.post(() -> busy("Installing Watch on vSeeBox " + version + "…", "Android asks you to confirm: choose Install."));
-                commit(apk);
+                if (classic()) main.post(this::openInstaller);
+                else commit(apk);
             } catch (Exception e) {
                 Log.e(TAG, "install failed", e);
                 String why = e.getMessage() != null ? e.getMessage() : "Something went wrong.";
@@ -287,15 +293,71 @@ public class InstallActivity extends Activity {
         return hex.toString();
     }
 
+    /**
+     * Android 7 to 12: open the file in Android's installer, as Downloader
+     * does, rather than a session. On some boxes there (a vSeeBox Elite Ultra,
+     * Android 12) the installer can't read a session's file and says "There
+     * was a problem parsing the package"; and "restricted settings", the
+     * reason for the session, only arrived in Android 13.
+     */
+    private static boolean classic() {
+        return Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 33;
+    }
+
+    private static final int REQUEST_INSTALL = 1;
+
+    @SuppressWarnings("deprecation")
+    private void openInstaller() {
+        Intent i = new Intent(Intent.ACTION_INSTALL_PACKAGE)
+            .setDataAndType(ApkProvider.uri(getPackageName() + ".apk"), ApkProvider.MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true);
+        try {
+            startActivityForResult(i, REQUEST_INSTALL);
+        } catch (Exception e) {
+            Log.e(TAG, "install intent", e);
+            failed("Android couldn't open its installer.");
+        }
+    }
+
+    /** The classic install's result (EXTRA_RETURN_RESULT). */
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQUEST_INSTALL) return;
+        working = false;
+        if (result == RESULT_OK) {
+            installed();
+        } else if (result == RESULT_CANCELED) {
+            // Backed out (or an installer that doesn't say): show what's
+            // installed now.
+            refresh();
+        } else {
+            int code = data != null ? data.getIntExtra("android.intent.extra.INSTALL_RESULT", 0) : 0;
+            Log.w(TAG, "install result " + result + " (" + code + ")");
+            failed("Android couldn't install it" + (code != 0 ? " (error " + code + ")" : "") + ".");
+        }
+    }
+
+    private void installed() {
+        new File(getCacheDir(), "ember.apk").delete();
+        show("Watch on vSeeBox is installed",
+            "Open it, and sign in with your phone. You can remove this installer now: "
+                + "the app keeps itself up to date.",
+            "Open Watch on vSeeBox", v -> openEmber(), "Remove the installer", v -> removeMe());
+    }
+
     private void commit(File apk) throws Exception {
         PackageInstaller installer = getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
             new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(EMBER);
+        params.setSize(apk.length());
         int id = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(id)) {
             try (InputStream in = new FileInputStream(apk);
-                 OutputStream out = session.openWrite("ember", 0, apk.length())) {
+                 OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
                 byte[] buf = new byte[65536];
                 int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
@@ -319,11 +381,7 @@ public class InstallActivity extends Activity {
             }
             case PackageInstaller.STATUS_SUCCESS:
                 working = false;
-                new File(getCacheDir(), "ember.apk").delete();
-                show("Watch on vSeeBox is installed",
-                    "Open it, and sign in with your phone. You can remove this installer now: "
-                        + "the app keeps itself up to date.",
-                    "Open Watch on vSeeBox", v -> openEmber(), "Remove the installer", v -> removeMe());
+                installed();
                 break;
             case PackageInstaller.STATUS_FAILURE_ABORTED:
                 working = false;
