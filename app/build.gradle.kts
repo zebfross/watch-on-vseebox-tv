@@ -14,8 +14,8 @@ android {
         // TV boxes in the wild run old Android; Compose supports 21+.
         minSdk = 21
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.1.24"
+        versionCode = 26
+        versionName = "0.1.25"
 
         // Where the app's API lives. Override per build with
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080
@@ -79,6 +79,17 @@ android {
             buildConfigField("String", "TAGLINE", "\"Works with Heat VOD and VOD Ultra\"")
             // None under the name: "Watch on vSeeBox" says it.
             buildConfigField("String", "SIDEBAR_TAGLINE", "\"\"")
+            // A test copy beside the real one (-PemberTestCopy): its own
+            // package, name, TV name and autopilot, and no updates, so trying
+            // a build on a box in use never touches the family's app or
+            // signs it out.
+            if (project.hasProperty("emberTestCopy")) {
+                applicationIdSuffix = ".test"
+                resValue("string", "app_name", "Watch on vSeeBox (test)")
+                buildConfigField("String", "APP_NAME", "\"Watch on vSeeBox (test)\"")
+                buildConfigField("boolean", "SELF_UPDATE", "false")
+                buildConfigField("String", "DEVICE_SUFFIX", "\", test\"")
+            }
         }
         create("play") {
             dimension = "store"

@@ -659,10 +659,9 @@ private fun TuneInDialog(
 ) {
     val context = LocalContext.current
     val ch = slot.channel
-    val installed = remember { LiveLauncher.installed(context) }
-    val preferred = remember { LiveLauncher.preferred(context, installed) }
-    // The preferred app first, so it's the button focused.
-    val ordered = remember { listOfNotNull(preferred) + installed.filter { it != preferred } }
+    // The apps that carry this channel (Heat Live and Backup, or its Live
+    // Ultra app), the preferred first, so it's the button focused.
+    val ordered = remember { LiveLauncher.appsFor(context, ch.app) }
     val first = remember { FocusRequester() }
     EmberDialog(ch.name, onDismiss) {
         // What's on and coming up; a search's match starred, and when it starts.
@@ -693,7 +692,10 @@ private fun TuneInDialog(
         if (number == null) {
             Text("This channel has no number to tune to.", style = EmberType.bodyMd, color = Ember.onSurface)
         } else {
-            Text("On your remote, press", style = EmberType.labelMd, color = Ember.onSurfaceVariant)
+            Text(
+                if (ch.app == "heatlive") "On your remote, press" else "In ${LiveLauncher.needed(ch.app)}, on your remote, press",
+                style = EmberType.labelMd, color = Ember.onSurfaceVariant,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 number.toString().forEach { d ->
                     Box(
@@ -709,7 +711,11 @@ private fun TuneInDialog(
             )
         }
         if (ordered.isEmpty()) {
-            Text("Install Heat Live or Backup by Heat to watch live TV.", style = EmberType.bodyMd, color = Ember.onSurface)
+            Text(
+                if (ch.app == "heatlive") "Install Heat Live or Backup by Heat to watch live TV."
+                else "${ch.name} is on ${LiveLauncher.needed(ch.app)}, which isn't on this box (it's for the US only).",
+                style = EmberType.bodyMd, color = Ember.onSurface,
+            )
             EmberButton("Close", onDismiss, Modifier.focusRequester(first))
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

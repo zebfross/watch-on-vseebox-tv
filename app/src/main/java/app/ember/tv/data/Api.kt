@@ -24,7 +24,11 @@ class ApiException(val status: Int, message: String) : IOException(message)
  * as a bearer token. Signing in with email and password makes that key; see
  * [signIn].
  */
-class Api(private val session: Session) {
+class Api(
+    private val session: Session,
+    /** The live apps on this box ("heatlive", "liveultraplus", "liveultra"): Live TV lists only their channels. */
+    private val liveApps: () -> List<String> = { listOf("heatlive") },
+) {
     private val base = BuildConfig.API_BASE.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val http = OkHttpClient.Builder()
@@ -125,7 +129,7 @@ class Api(private val session: Session) {
      * polling). Cancelling the coroutine cancels the request.
      */
     suspend fun nextPlay(ready: Boolean, waitS: Int = 0): PlayRequest? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}&wait=$waitS&live=1").get()
+        val req = Request.Builder().url("$base/api/tv/next?ready=${if (ready) 1 else 0}&wait=$waitS&live=1&ultra=1").get()
         session.token?.let { req.header("Authorization", "Bearer $it") }
         longPoll.newCall(req.build()).await().use { res ->
             val text = res.body?.string().orEmpty()
@@ -213,6 +217,7 @@ class Api(private val session: Session) {
                 channels?.let { addQueryParameter("channels", it.joinToString(",")) }
                 query?.trim()?.takeIf { it.isNotEmpty() }?.let { addQueryParameter("q", it) }
                 hours?.let { addQueryParameter("hours", it.toString()) }
+                addQueryParameter("apps", liveApps().joinToString(","))
                 if (ahead > 0) addQueryParameter("ahead", ahead.toString())
                 addQueryParameter("page", page.toString())
                 addQueryParameter("per_page", perPage.toString())

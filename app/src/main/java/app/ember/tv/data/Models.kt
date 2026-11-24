@@ -172,7 +172,10 @@ data class SiteMeta(@SerialName("donate_url") val donateUrl: String? = null)
 /** A Heat Live channel. [number] is the one the Live apps tune to with the remote's digits. */
 @Serializable
 data class LiveChannel(
+    /** The number to press in [app] (each app numbers its own channels). */
     val number: Int? = null,
+    /** Which app carries it: "heatlive" (also in Backup by Heat), "liveultraplus" or "liveultra". */
+    val app: String = "heatlive",
     val name: String,
     val slug: String,
     val category: String = "",

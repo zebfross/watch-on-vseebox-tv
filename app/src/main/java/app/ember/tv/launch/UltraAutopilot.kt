@@ -49,7 +49,7 @@ class UltraAutopilot : AccessibilityService() {
             ) onHeatVodHome?.invoke()
             return
         }
-        if (event?.packageName?.toString() == LiveTuner.HEAT_LIVE) {
+        if (event?.packageName?.toString() in LiveTuner.TUNABLE) {
             val t = tune ?: return
             handler.removeCallbacks(tuneTick)
             // Typing: each key's results come quickly, so look sooner.
@@ -401,9 +401,9 @@ class UltraAutopilot : AccessibilityService() {
          * it's on screen: call, then open Heat Live. False when the autopilot
          * isn't running (the person presses the number instead).
          */
-        fun requestTune(number: Int, name: String): Boolean {
+        fun requestTune(number: Int, name: String, pkg: String = LiveTuner.HEAT_LIVE): Boolean {
             val service = instance ?: return false
-            tune = LiveTuner.Tune(number, name, SystemClock.elapsedRealtime() + LiveTuner.TIMEOUT_MS)
+            tune = LiveTuner.Tune(number, name, SystemClock.elapsedRealtime() + LiveTuner.TIMEOUT_MS, pkg)
             service.kickTune()
             return true
         }

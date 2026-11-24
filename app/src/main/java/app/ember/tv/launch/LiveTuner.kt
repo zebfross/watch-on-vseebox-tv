@@ -33,13 +33,23 @@ import android.widget.Toast
  */
 object LiveTuner {
     const val HEAT_LIVE = "com.google.heatlive"
+    const val LIVE_ULTRA = "com.google.liveultra"
+    const val LIVE_ULTRA_PLUS = "com.google.liveultraplus"
+
+    /**
+     * The apps it can tune. Live Ultra and Live Ultra+ (5.8.1, tried
+     * 2026-11-23) are the same app as Heat Live 6.0.2 underneath: the same
+     * channel list, Search tab, search screen and keys, with the player as
+     * `playerMain` rather than `focus_catcher`.
+     */
+    val TUNABLE = setOf(HEAT_LIVE, LIVE_ULTRA, LIVE_ULTRA_PLUS)
     const val TIMEOUT_MS = 40_000L
 
     enum class Result { Tuned, NotFound, TimedOut, Unsupported }
 
     internal enum class Stage { Start, Search, Picked }
 
-    class Tune(val number: Int, val name: String, val deadline: Long) {
+    class Tune(val number: Int, val name: String, val deadline: Long, val pkg: String = HEAT_LIVE) {
         internal var stage = Stage.Start
         /** What we've typed into Heat Live's search. */
         internal var typed = ""
@@ -59,14 +69,16 @@ object LiveTuner {
         val now = SystemClock.elapsedRealtime()
         if (now > t.deadline) return Result.TimedOut
         if (!supported()) return Result.Unsupported
-        if (root?.packageName?.toString() != HEAT_LIVE) return null
+        if (root?.packageName?.toString() != t.pkg) return null
+        val node = { id: String -> node(root, t.pkg, id) }
+        val all = { id: String -> all(root, t.pkg, id) }
         val since = now - t.lastActionAt
 
         // Search screen.
-        node(root, "tv_activity_channel_search_count")?.let { count ->
+        node("tv_activity_channel_search_count")?.let { count ->
             t.stage = if (t.stage == Stage.Picked) Stage.Picked else Stage.Search
-            val results = node(root, "rv_activity_channel_search_result")
-            val match = results?.let { channelRow(it, t.number) }
+            val results = node("rv_activity_channel_search_result")
+            val match = results?.let { channelRow(it, t.number, t.pkg) }
             if (t.stage == Stage.Picked) {
                 // Picked but still here: the click didn't take; try OK on it.
                 if (now - t.pickedAt > 5_000) return Result.NotFound
@@ -89,7 +101,7 @@ object LiveTuner {
             val shown = Regex("""^(\d+)/""").find(count.text?.toString().orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0
             if (shown != t.typed.length) {
                 if (shown > 0) {
-                    node(root, "iv_activity_channel_search_clear")?.let { click(it) } ?: return Result.NotFound
+                    node("iv_activity_channel_search_clear")?.let { click(it) } ?: return Result.NotFound
                     t.lastActionAt = now
                     return null
                 }
@@ -97,7 +109,7 @@ object LiveTuner {
             }
             val query = query(t.name)
             val next = query.getOrNull(t.typed.length)
-            val key = next?.let { keyFor(root, it) }
+            val key = next?.let { keyFor(root, t.pkg, it) }
             if (key == null) {
                 // Typed all we can: the channel may be further down the results.
                 if (results != null && t.scrolls < MAX_SCROLLS && results.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
@@ -119,7 +131,7 @@ object LiveTuner {
 
         // Channel list: its Search tab. The tabs are picked by focus, like
         // the remote does; OK then opens the search screen.
-        val tags = all(root, "tv_item_tag")
+        val tags = all("tv_item_tag")
         if (tags.isNotEmpty()) {
             if (since < MENU_GAP_MS) return null
             val search = tags.firstOrNull { it.text?.toString()?.trim().equals("Search", ignoreCase = true) }
@@ -127,7 +139,7 @@ object LiveTuner {
                 // Search is the first tab, above Add Group and All; the list
                 // opens scrolled to the current category, so it's often out
                 // of view. Scroll the tabs back up to it.
-                val list = node(root, "rv_fragment_channel_tag")
+                val list = node("rv_fragment_channel_tag")
                 if (list != null && t.tagScrolls < MAX_TAG_SCROLLS &&
                     list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
                 ) {
@@ -152,7 +164,7 @@ object LiveTuner {
         // the banner a channel shows as it starts (dialog.a: its number, name,
         // now and next): it hands the remote's keys to the player, so OK there
         // does the same. Waiting for it to go (it stays ~10 s) was the pause.
-        val player = node(root, "focus_catcher") ?: node(root, "tv_dialog_action_bar_channel_no")
+        val player = node("focus_catcher") ?: node("playerMain") ?: node("tv_dialog_action_bar_channel_no")
         if (player != null) {
             if (t.playerSeenAt == 0L) t.playerSeenAt = now
             if (now - t.playerSeenAt < PLAYER_SETTLE_MS || since < MENU_GAP_MS * 2) return null
@@ -196,25 +208,25 @@ object LiveTuner {
     }
 
     /** The row for channel [number] among the search results, if it's showing. */
-    private fun channelRow(results: AccessibilityNodeInfo, number: Int): AccessibilityNodeInfo? {
-        val no = results.findAccessibilityNodeInfosByViewId("$HEAT_LIVE:id/tv_item_channel_no")
+    private fun channelRow(results: AccessibilityNodeInfo, number: Int, pkg: String): AccessibilityNodeInfo? {
+        val no = results.findAccessibilityNodeInfosByViewId("$pkg:id/tv_item_channel_no")
             .firstOrNull { it.isVisibleToUser && it.text?.toString()?.trim() == number.toString() } ?: return null
         var n: AccessibilityNodeInfo = no
         while (n.viewIdResourceName?.endsWith("ll_item_channel_root") != true) n = n.parent ?: return null
         return n
     }
 
-    private fun keyFor(root: AccessibilityNodeInfo, c: Char): AccessibilityNodeInfo? = when (c) {
-        ' ' -> node(root, "tv_activity_channel_search_space")
-        '.' -> node(root, "tv_activity_channel_search_dot")
-        '\'' -> node(root, "tv_activity_channel_search_0")
-        else -> all(root, "tv_item_fragment_menu_search_key").firstOrNull { it.text?.toString()?.trim() == c.toString() }
+    private fun keyFor(root: AccessibilityNodeInfo, pkg: String, c: Char): AccessibilityNodeInfo? = when (c) {
+        ' ' -> node(root, pkg, "tv_activity_channel_search_space")
+        '.' -> node(root, pkg, "tv_activity_channel_search_dot")
+        '\'' -> node(root, pkg, "tv_activity_channel_search_0")
+        else -> all(root, pkg, "tv_item_fragment_menu_search_key").firstOrNull { it.text?.toString()?.trim() == c.toString() }
     }
 
-    private fun all(root: AccessibilityNodeInfo, id: String): List<AccessibilityNodeInfo> =
-        root.findAccessibilityNodeInfosByViewId("$HEAT_LIVE:id/$id").filter { it.isVisibleToUser }
+    private fun all(root: AccessibilityNodeInfo, pkg: String, id: String): List<AccessibilityNodeInfo> =
+        root.findAccessibilityNodeInfosByViewId("$pkg:id/$id").filter { it.isVisibleToUser }
 
-    private fun node(root: AccessibilityNodeInfo, id: String): AccessibilityNodeInfo? = all(root, id).firstOrNull()
+    private fun node(root: AccessibilityNodeInfo, pkg: String, id: String): AccessibilityNodeInfo? = all(root, pkg, id).firstOrNull()
 
     private fun click(n: AccessibilityNodeInfo) {
         var target: AccessibilityNodeInfo? = n

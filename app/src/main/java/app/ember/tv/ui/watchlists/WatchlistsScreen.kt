@@ -81,6 +81,7 @@ import app.ember.tv.ui.theme.Ember
 import app.ember.tv.ui.theme.EmberType
 import app.ember.tv.ui.watch
 import app.ember.tv.ui.watchApps
+import app.ember.tv.ui.missingApps
 import coil.compose.AsyncImage
 import kotlin.math.roundToInt
 
@@ -343,7 +344,8 @@ private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (Wat
                 // details load (no Watch buttons yet). The Watch buttons are
                 // all one size (one app's used to be bigger).
                 Box(Modifier.height(20.dp), contentAlignment = Alignment.CenterStart) { ScoreBadges(card) }
-                val apps = watchApps(detail)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val apps = watchApps(detail, context)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).height(40.dp)) {
                     apps.forEachIndexed { i, (app, quality) ->
                         EmberButton(
@@ -354,7 +356,11 @@ private fun Spotlight(card: Card, detail: TitleDetail?, rank: Int, onWatch: (Wat
                         )
                     }
                     if (detail != null && apps.isEmpty()) {
-                        Text("Not in Heat VOD or VOD Ultra right now.", style = EmberType.bodySm, color = Ember.outline)
+                        Text(
+                            missingApps(detail, context)?.let { "In $it, which isn't on this box." }
+                                ?: "Not in Heat VOD or VOD Ultra right now.",
+                            style = EmberType.bodySm, color = Ember.outline,
+                        )
                     }
                     EmberButton("Remove", onRemove, icon = Icons.REMOVE, kind = ButtonKind.Danger)
                 }

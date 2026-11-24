@@ -35,6 +35,41 @@ object LiveLauncher {
         LiveApp("com.google.heatlivebackup", "Backup by Heat", "com.google.chuangke.page.SplashActivity"),
     )
 
+    /**
+     * Live Ultra+ and Live Ultra: their own channels and numbers (US only).
+     * Not interchangeable with Heat Live, or with each other: a channel from
+     * one opens only in it (the site says which, LiveChannel.app).
+     */
+    val ULTRA = mapOf(
+        "liveultraplus" to LiveApp("com.google.liveultraplus", "Live Ultra+", "com.google.chuangke.page.SplashActivity"),
+        "liveultra" to LiveApp("com.google.liveultra", "Live Ultra", "com.google.chuangke.page.SplashActivity"),
+    )
+
+    /** The apps that can play a channel of [channelApp] ("heatlive", "liveultraplus", "liveultra"), installed here, the preferred first. */
+    fun appsFor(context: Context, channelApp: String): List<LiveApp> {
+        ULTRA[channelApp]?.let { return listOf(it).filter { a -> WatchLauncher.isInstalled(context, a.pkg) } }
+        val installed = installed(context)
+        val preferred = preferred(context, installed)
+        return listOfNotNull(preferred) + installed.filter { it != preferred }
+    }
+
+    /**
+     * The live apps this box has, as the site names them: "heatlive" when
+     * Heat Live or Backup is installed (same channels), plus each Live Ultra
+     * app. Live TV asks only for their channels. With none, Heat Live's, so
+     * the guide still shows (and says what to install).
+     */
+    fun installedKeys(context: Context): List<String> {
+        val keys = buildList {
+            if (installed(context).isNotEmpty()) add("heatlive")
+            ULTRA.forEach { (key, app) -> if (WatchLauncher.isInstalled(context, app.pkg)) add(key) }
+        }
+        return keys.ifEmpty { listOf("heatlive") }
+    }
+
+    /** "Live Ultra+" for its channels, else "Heat Live or Backup by Heat": what to install. */
+    fun needed(channelApp: String): String = ULTRA[channelApp]?.fallbackName ?: "Heat Live or Backup by Heat"
+
     private const val PREFS = "live"
     private const val KEY_APP = "app"
     private const val TAG = "Ember"
@@ -65,7 +100,8 @@ object LiveLauncher {
             ?: Intent().setComponent(ComponentName(app.pkg, app.splash))
         return try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_APP, app.pkg).apply()
+            // Remembered only between Heat Live and Backup, which carry the same channels.
+            if (app in APPS) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_APP, app.pkg).apply()
             // The usage counts (data/Telemetry.kt): a channel watched.
             Telemetry.watched(
                 context,
@@ -80,8 +116,8 @@ object LiveLauncher {
                 // The website build's autopilot tunes Heat Live itself
                 // (LiveTuner); otherwise, or if it can't, the person presses
                 // the number.
-                val auto = app.pkg == LiveTuner.HEAT_LIVE && name != null && LiveTuner.supported() &&
-                    UltraAutopilot.requestTune(number, name)
+                val auto = app.pkg in LiveTuner.TUNABLE && name != null && LiveTuner.supported() &&
+                    UltraAutopilot.requestTune(number, name, app.pkg)
                 // With the autopilot, its own label says what's happening.
                 if (!auto) Toast.makeText(context.applicationContext, "Press ${spaced(number)} on your remote", Toast.LENGTH_LONG).show()
             }

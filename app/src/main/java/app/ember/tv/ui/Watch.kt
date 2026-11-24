@@ -9,20 +9,34 @@ import app.ember.tv.launch.UltraAutopilot
 import app.ember.tv.launch.WatchLauncher
 
 /** The box apps a title can be watched in, best first. */
-enum class WatchApp(val key: String, val label: String) {
-    HeatVod("heatvod", "Heat VOD"),
-    VodUltra("heatvod_ultra", "VOD Ultra"),
+enum class WatchApp(val key: String, val label: String, val pkg: String) {
+    HeatVod("heatvod", "Heat VOD", WatchLauncher.HEAT_VOD),
+    VodUltra("heatvod_ultra", "VOD Ultra", "com.google.heatvodultra"),
 }
 
 /**
  * Which apps carry this title, from its detail. Before the detail arrives we
  * assume Heat VOD, which carries nearly the whole catalog.
  */
-fun watchApps(detail: TitleDetail?): List<Pair<WatchApp, String?>> {
-    if (detail == null) return listOf(WatchApp.HeatVod to null)
-    return WatchApp.entries.mapNotNull { app ->
+fun watchApps(detail: TitleDetail?, context: Context? = null): List<Pair<WatchApp, String?>> {
+    val all = if (detail == null) listOf(WatchApp.HeatVod to null)
+    else WatchApp.entries.mapNotNull { app ->
         detail.apps.firstOrNull { it.key == app.key }?.let { app to it.quality }
     }
+    // Only the apps on this box: a button for one that isn't would only say so.
+    return if (context == null) all else all.filter { (app, _) -> WatchLauncher.isInstalled(context, app.pkg) }
+}
+
+/**
+ * When a title is only in apps this box doesn't have: which ("VOD Ultra"),
+ * to say so instead of offering them. Null when one it has carries it, or
+ * no app does.
+ */
+fun missingApps(detail: TitleDetail?, context: Context): String? {
+    if (detail == null) return null
+    val carrying = watchApps(detail)
+    if (carrying.isEmpty() || watchApps(detail, context).isNotEmpty()) return null
+    return carrying.joinToString(" or ") { it.first.label }
 }
 
 /**

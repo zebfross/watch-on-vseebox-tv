@@ -77,6 +77,7 @@ import app.ember.tv.ui.theme.Ember
 import app.ember.tv.ui.theme.EmberType
 import app.ember.tv.ui.watch
 import app.ember.tv.ui.watchApps
+import app.ember.tv.ui.missingApps
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -207,7 +208,7 @@ fun TitlePage(
                             }
 
                             // Where to watch, then Save.
-                            val apps = watchApps(detail)
+                            val apps = watchApps(detail, context)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -233,10 +234,14 @@ fun TitlePage(
                                 )
                             }
                             if (detail != null && apps.isEmpty()) {
-                                Text("Not in Heat VOD or VOD Ultra right now.", style = EmberType.bodySm, color = Ember.outline)
+                                Text(
+                                    missingApps(detail, context)?.let { "It's in $it, which isn't on this box." }
+                                        ?: "Not in Heat VOD or VOD Ultra right now.",
+                                    style = EmberType.bodySm, color = Ember.outline,
+                                )
                             }
                             detail?.let { d ->
-                                if (d.apps.any { it.key == WatchApp.VodUltra.key } && d.services.isNotEmpty()) {
+                                if (apps.any { it.first == WatchApp.VodUltra } && d.services.isNotEmpty()) {
                                     Text(
                                         "VOD Ultra has it from " + d.services.joinToString(", ") { Services.name(it) },
                                         style = EmberType.bodySm, color = Ember.outline,
@@ -286,7 +291,7 @@ fun TitlePage(
                             // OK starts the episode in Heat VOD when we have its id
                             // there (and the show is on Heat VOD); otherwise it
                             // opens the show.
-                            val apps = watchApps(detail).map { it.first }
+                            val apps = watchApps(detail, context).map { it.first }
                             val launch = if (WatchApp.HeatVod in apps) EpisodeLaunch.of(season, e) else null
                             // Heat VOD whenever it has the season: the episode
                             // itself with its id, else the show's page (ids come

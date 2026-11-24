@@ -50,7 +50,7 @@ import app.ember.tv.ui.watchlists.WatchlistsViewModel
 
 class EmberApp : Application() {
     val session by lazy { Session(this) }
-    val api by lazy { Api(session) }
+    val api by lazy { Api(session, liveApps = { app.ember.tv.launch.LiveLauncher.installedKeys(this) }) }
 
     override fun onCreate() {
         super.onCreate()

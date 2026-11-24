@@ -112,10 +112,10 @@ class PlayListenerService : Service() {
             ).show()
             return
         }
-        val installed = LiveLauncher.installed(this)
-        val liveApp = LiveLauncher.preferred(this, installed)
+        // Its own app: Heat Live (or Backup), or the Live Ultra app it's on.
+        val liveApp = LiveLauncher.appsFor(this, channel.app).firstOrNull()
         if (liveApp == null) {
-            Toast.makeText(this, "Install Heat Live or Backup by Heat to watch ${channel.name}.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Install ${LiveLauncher.needed(channel.app)} to watch ${channel.name}.", Toast.LENGTH_LONG).show()
             return
         }
         // LiveLauncher tunes it (the autopilot) or shows "Press 3 7 on your remote" over the app.
