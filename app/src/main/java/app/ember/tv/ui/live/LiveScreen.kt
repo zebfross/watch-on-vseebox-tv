@@ -612,6 +612,11 @@ private fun Track(programs: List<LiveProgram>, start: Long, end: Long, nowMs: Lo
                     .then(if (b.p.match) Modifier.border(2.dp, Ember.tertiary, shape) else Modifier)
             )
         }
+        // No guide for this channel (about 300 have none): say so.
+        if (programs.isEmpty()) Text(
+            "No guide info for this channel", style = EmberType.labelMd, color = Ember.onSurfaceVariant,
+            maxLines = 1, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 8.dp),
+        )
         // 2. Now: notches at the top and bottom edges, clear of the titles.
         if (nowMs in start until end) {
             val x = (nowMs - start) / span
