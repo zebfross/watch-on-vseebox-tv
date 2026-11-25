@@ -14,8 +14,8 @@ android {
         // TV boxes in the wild run old Android; Compose supports 21+.
         minSdk = 21
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.1.27"
+        versionCode = 29
+        versionName = "0.1.28"
 
         // Where the app's API lives. Override per build with
         // ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080

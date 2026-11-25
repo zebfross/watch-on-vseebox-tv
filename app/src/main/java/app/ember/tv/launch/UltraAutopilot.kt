@@ -278,16 +278,18 @@ class UltraAutopilot : AccessibilityService() {
         }
         if (headers.isEmpty()) return false // still loading
         val header = headers.firstOrNull { it.first == season }?.second
+        // Where the season headers are now: to tell when the list has stopped
+        // moving.
+        val layout = headers.joinToString(",") { (n, h) ->
+            "$n@" + Rect().also { h.getBoundsInScreen(it) }.top
+        }
         if (header == null) {
             val shown = headers.map { it.first }
             // Seasons run newest first, down the page; one between two shown
             // ones isn't there.
             val down = season < shown.min()
             if (!down && season < shown.max()) { give(p, "no season $season"); return false }
-            p.scrolls++
-            if (!seasons.performAction(if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
-                give(p, "no season $season")
-            }
+            scrollSeasons(p, seasons, layout, down, "no season $season")
             return false
         }
         // Its row: the episode list just below the header.
@@ -295,16 +297,31 @@ class UltraAutopilot : AccessibilityService() {
         val sb = Rect().also { seasons.getBoundsInScreen(it) }
         // The header at the bottom of the screen, its row below the edge
         // (Yu-Gi-Oh! season 1, 2026-11-22): scroll the seasons up to it.
-        val bringUp = {
-            p.scrolls++
-            if (!seasons.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) give(p, "season $season's episodes are out of reach")
+        val scrollUp = {
+            scrollSeasons(p, seasons, layout, true, "season $season's episodes are out of reach")
             false
         }
         val row = all(root, "row_content")
             .map { it to Rect().also { r -> it.getBoundsInScreen(r) } }
             .filter { it.second.top >= hb.top }
-            .minByOrNull { it.second.top }?.first ?: return bringUp()
+            .minByOrNull { it.second.top }?.first ?: return scrollUp()
         val rb = Rect().also { row.getBoundsInScreen(it) }
+        // Its row only partly on screen: focus an episode in it, as the
+        // remote would, and VOD Ultra brings the row up. (Scrolling the
+        // season list here could leave it put: Yu-Gi-Oh! season 3,
+        // 2026-11-25, the row's top 54 px showing.)
+        val bringUp = {
+            val card = all(root, "movie_item_root_v").firstOrNull { c ->
+                val b = Rect().also { c.getBoundsInScreen(it) }
+                b.top >= rb.top && b.top < rb.bottom
+            }
+            if (card != null && p.focused < FOCUS_TRIES) {
+                p.focused++
+                p.scrolls++
+                if (!card.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) scrollUp()
+                false
+            } else scrollUp()
+        }
         val eps = all(root, "tv_item_series_episode").mapNotNull { t ->
             val b = Rect().also { t.getBoundsInScreen(it) }
             if (b.top < rb.top || b.bottom > rb.bottom + 2) return@mapNotNull null
@@ -332,6 +349,32 @@ class UltraAutopilot : AccessibilityService() {
         while (moved < moves && row.performAction(action)) moved++
         if (moved == 0) give(p, "no episode $episode in season $season")
         return false
+    }
+
+    /**
+     * One scroll of the season list, down ([down]) or up. Down goes a scroll
+     * a step, without waiting for the last one to finish: quick, but it can
+     * run past the season (Yu-Gi-Oh! season 3, 2026-11-25: each step looked
+     * while the list was still moving, so it went past, then past again on
+     * the way back). So once it has turned back, it waits each time for the
+     * list to stop ([layout], the headers' places, the same two looks
+     * running) and moves one season at a time.
+     */
+    private fun scrollSeasons(p: Pending, seasons: AccessibilityNodeInfo, layout: String, down: Boolean, why: String) {
+        p.lastDown?.let { if (it != down) p.careful = true }
+        p.lastDown = down
+        if (p.careful) {
+            val settled = layout == p.layout && layout != p.scrolledAt
+            p.layout = layout
+            // Still moving, or not started yet: look again (but not forever,
+            // if a scroll did nothing visible).
+            if (!settled && p.waits++ < SETTLE_LOOKS) return
+            p.waits = 0
+            p.scrolledAt = layout
+        }
+        p.scrolls++
+        val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        if (!seasons.performAction(action)) give(p, why)
     }
 
     /** On the title page, scrolling to one episode: steps come quicker. */
@@ -374,6 +417,15 @@ class UltraAutopilot : AccessibilityService() {
         var stage = Stage.Waiting
         var searchedAt = 0L
         var scrolls = 0
+        /** The season list's last scroll: down (true) or up. */
+        var lastDown: Boolean? = null
+        /** It turned back: from now on, wait for the list to stop. */
+        var careful = false
+        var layout: String? = null
+        var scrolledAt: String? = null
+        var waits = 0
+        /** Times it focused an episode to bring its row up. */
+        var focused = 0
     }
 
     companion object {
@@ -387,6 +439,10 @@ class UltraAutopilot : AccessibilityService() {
         private const val EPISODE_STEP_MS = 450L
         /** Most scrolls of an episode row at once (each moves it one episode). */
         private const val ROW_MOVES = 12
+        /** Looks to wait for the season list to stop, at most, before scrolling anyway. */
+        private const val SETTLE_LOOKS = 6
+        /** Focusing an episode to bring its row up: this many times, then scroll instead. */
+        private const val FOCUS_TRIES = 4
         /** How long after Play to look for VOD Ultra's resume question. */
         private const val RESUME_WATCH_MS = 15_000L
         private val SEASON = Regex("""^\s*Season\s+(\d+)""", RegexOption.IGNORE_CASE)
