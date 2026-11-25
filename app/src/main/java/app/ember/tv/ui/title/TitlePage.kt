@@ -53,6 +53,8 @@ import androidx.tv.material3.Text
 import app.ember.tv.data.Api
 import app.ember.tv.data.Card
 import app.ember.tv.data.Season
+import app.ember.tv.data.Watched
+import app.ember.tv.data.WatchedEpisodes
 import app.ember.tv.data.Services
 import app.ember.tv.data.TitleDetail
 import app.ember.tv.data.WatchList
@@ -112,6 +114,12 @@ fun TitlePage(
     var lists by remember { mutableStateOf<List<WatchList>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
     var seasonIndex by remember(card.key) { mutableStateOf(0) }
+    // Episodes started before (data/WatchedEpisodes.kt): marked, and the
+    // page opens on the season of the next one.
+    var watched by remember(card.key) { mutableStateOf<Watched>(emptyMap()) }
+    var watchedLoaded by remember(card.key) { mutableStateOf(false) }
+    var seasonChosen by remember(card.key) { mutableStateOf(false) }
+    val upNext = remember(seasons, watched) { WatchedEpisodes.upNext(seasons, watched) }
     val firstButton = remember { FocusRequester() }
     // Down from the last focusable thing must stop there: in this lazy list,
     // a Down with nothing below spun Ember into "isn't responding" (the list
@@ -126,6 +134,19 @@ fun TitlePage(
     LaunchedEffect(card.key) {
         launch { runCatching { api.detail(card) }.onSuccess { detail = it } }
         if (card.isShow) launch { runCatching { api.episodes(card) }.onSuccess { seasons = it } }
+    }
+    LaunchedEffect(card.key, signedIn) {
+        if (card.isShow) {
+            watched = WatchedEpisodes.load(context, api, card, signedIn)
+            watchedLoaded = true
+        }
+    }
+    // Once both are in: the season of the next episode to watch (only the
+    // first time, not when they've picked one themselves).
+    LaunchedEffect(seasons, watchedLoaded) {
+        if (seasonChosen || seasons.isEmpty() || !watchedLoaded) return@LaunchedEffect
+        seasonChosen = true
+        upNext?.let { (s, _) -> seasons.indexOfFirst { it.number == s }.takeIf { it >= 0 }?.let { seasonIndex = it } }
     }
 
     fun say(text: String?) { text?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
@@ -272,7 +293,7 @@ fun TitlePage(
                                 val s = seasons[i]
                                 EmberButton(
                                     seasonName(s.number),
-                                    onClick = { seasonIndex = i },
+                                    onClick = { seasonIndex = i; seasonChosen = true },
                                     kind = if (i == seasonIndex) ButtonKind.Primary else ButtonKind.Secondary,
                                 )
                             }
@@ -300,8 +321,13 @@ fun TitlePage(
                             val heatHasSeason = WatchApp.HeatVod in apps && "heatvod" in season.sources
                             val ultra = launch == null && !heatHasSeason && ultraEpisodes &&
                                 WatchApp.VodUltra in apps && season.sources.any { it != "heatvod" }
+                            val seen = (season.number to e.episode) in watched
+                            val next = upNext == (season.number to e.episode)
                             EmberSurface(
                                 onClick = {
+                                    // Clicked counts as watched.
+                                    WatchedEpisodes.mark(context, api, card, season.number, e.episode, signedIn)
+                                    watched = watched + ((season.number to e.episode) to System.currentTimeMillis())
                                     say(
                                         when {
                                             launch != null -> watch(context, card, WatchApp.HeatVod, launch)
@@ -324,7 +350,22 @@ fun TitlePage(
                                     Box(Modifier.width(24.dp)) {
                                         if (launch != null || ultra) Icon(Icons.PLAY, tint = Ember.primary)
                                     }
-                                    Text(e.title, style = EmberType.titleMd, color = Ember.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(
+                                        e.title, style = EmberType.titleMd,
+                                        color = if (seen && !next) Ember.onSurfaceVariant else Ember.onSurface,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    )
+                                    when {
+                                        next -> Text(
+                                            "Up next", style = EmberType.labelMd, color = Ember.onPrimary,
+                                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Ember.primary)
+                                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                        seen -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(Icons.CHECK, tint = Ember.primary, size = 18.dp)
+                                            Text("Watched", style = EmberType.labelMd, color = Ember.outline)
+                                        }
+                                    }
                                     Text(
                                         listOfNotNull(e.airDate.ifBlank { null }, e.minutes?.takeIf { it > 0 }?.let { "$it min" }).joinToString(" · "),
                                         style = EmberType.bodySm, color = Ember.outline,

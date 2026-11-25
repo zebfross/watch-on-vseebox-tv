@@ -180,6 +180,14 @@ class Api(
 
     suspend fun detail(card: Card): TitleDetail = get("/api/title/${card.kind}/${card.contentId}")
 
+    /** The episodes of a show this account has started (server/watched.gleam). */
+    suspend fun watched(card: Card): List<WatchedEpisode> =
+        get<WatchedResponse>("/api/watched/${card.kind}/${card.contentId}").episodes
+
+    /** This account just started [season] [episode] of [card]. */
+    suspend fun markWatched(card: Card, season: Int, episode: Int): List<WatchedEpisode> =
+        send<WatchedResponse>("PUT", "/api/watched/${card.kind}/${card.contentId}/$season/$episode").episodes
+
     suspend fun episodes(card: Card): List<Season> =
         get<EpisodesResponse>("/api/titles/${card.kind}/${card.contentId}/episodes").seasons
 

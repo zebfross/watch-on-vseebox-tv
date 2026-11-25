@@ -2,6 +2,7 @@ package app.ember.tv.ui.components
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons as M
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
@@ -45,6 +46,7 @@ object Icons {
     val STAR = M.Filled.Star
     val STAR_OUTLINE = M.Outlined.StarBorder
     val PLAY = M.Filled.PlayArrow
+    val CHECK = M.Filled.Check
     val PLAY_CIRCLE = M.Outlined.PlayCircle
     val ADD = M.Outlined.Add
     val CLOSE = M.Outlined.Close

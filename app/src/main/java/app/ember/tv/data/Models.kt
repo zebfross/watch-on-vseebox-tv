@@ -220,6 +220,14 @@ data class LiveNowResponse(
 @Serializable
 data class FavoriteChannels(val channels: List<String> = emptyList())
 
+/** GET/PUT /api/watched/show/<id>[/<season>/<episode>]: the episodes the
+ *  account has started, the last first (server/watched.gleam). */
+@Serializable
+data class WatchedResponse(val episodes: List<WatchedEpisode> = emptyList())
+
+@Serializable
+data class WatchedEpisode(val season: Int, val episode: Int, val at: Long)
+
 /** POST /api/app/report: the report's number. */
 @Serializable
 data class ReportSent(val id: Int)
