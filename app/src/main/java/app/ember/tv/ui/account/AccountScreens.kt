@@ -571,10 +571,14 @@ private fun ReportProblemSetting(api: Api, signedIn: Boolean) {
                                 "Scan this with your phone's camera and say what you were doing and what went wrong. It goes with this report.",
                                 style = EmberType.bodySm, color = Ember.onSurfaceVariant,
                             )
+                            // Beside the code, not under it: focusing it then
+                            // keeps the whole code on screen to scan.
+                            EmberButton("Done", { step = null }, modifier = Modifier.focusRequester(doneButton))
                         }
                     }
+                } else {
+                    EmberButton("Done", { step = null }, modifier = Modifier.focusRequester(doneButton))
                 }
-                EmberButton("Done", { step = null }, modifier = Modifier.focusRequester(doneButton))
                 LaunchedEffect(step) { repeat(10) { if (runCatching { doneButton.requestFocus() }.isSuccess) return@LaunchedEffect; delay(50) } }
             }
         }
