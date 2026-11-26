@@ -180,6 +180,9 @@ class Api(
 
     suspend fun detail(card: Card): TitleDetail = get("/api/title/${card.kind}/${card.contentId}")
 
+    /** Followed games and shows starting in the next few hours. */
+    suspend fun upcoming(): List<UpcomingEvent> = get<UpcomingResponse>("/api/tv/upcoming").events
+
     /** The episodes of a show this account has started (server/watched.gleam). */
     suspend fun watched(card: Card): List<WatchedEpisode> =
         get<WatchedResponse>("/api/watched/${card.kind}/${card.contentId}").episodes

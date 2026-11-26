@@ -285,6 +285,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 Row("Version", BuildConfig.VERSION_NAME)
             }
             ReportProblemSetting(api, signedIn)
+            RemindersSetting(api, signedIn)
             HeatVodStartSetting()
             if (email == null) {
                 EmberButton("Sign in", onSignIn, icon = Icons.PERSON, kind = ButtonKind.Primary)
@@ -454,6 +455,32 @@ private fun UltraAutopilotSetting() {
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
         if (!on) app.ember.tv.ui.account.AutopilotSteps(onOn = { on = true })
+    }
+}
+
+/**
+ * Live TV reminders (launch/LiveReminders.kt): what they are, and a button
+ * that shows one now, to see what it looks like (and to test it).
+ */
+@Composable
+private fun RemindersSetting(api: Api, signedIn: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var said by remember { mutableStateOf<String?>(null) }
+    Column(
+        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Live TV reminders", style = EmberType.titleMd, color = Ember.onSurface)
+        Text(
+            if (signedIn) "Games and shows you follow on Live TV (Alerts, on the website) pop up on screen 5 minutes before they start, whatever you're watching."
+            else "Sign in, and games and shows you follow on Live TV (Alerts, on the website) pop up on screen 5 minutes before they start.",
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        EmberButton("Show one now", {
+            scope.launch { said = app.ember.tv.launch.LiveReminders.showNow(context, api, signedIn) }
+        }, icon = Icons.TV)
+        said?.let { Text(it, style = EmberType.bodySm, color = Ember.outline) }
     }
 }
 

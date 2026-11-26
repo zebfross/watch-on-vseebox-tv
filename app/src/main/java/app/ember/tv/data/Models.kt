@@ -228,6 +228,20 @@ data class WatchedResponse(val episodes: List<WatchedEpisode> = emptyList())
 @Serializable
 data class WatchedEpisode(val season: Int, val episode: Int, val at: Long)
 
+/** GET /api/tv/upcoming: followed games and shows starting soon (alerts.upcoming). */
+@Serializable
+data class UpcomingResponse(val events: List<UpcomingEvent> = emptyList())
+
+@Serializable
+data class UpcomingEvent(
+    val key: String,
+    val title: String,
+    /** Unix seconds. */
+    val start: Long,
+    /** "CH 772 · FOX 32 Chicago, CH 812 · FS1 +2". */
+    val channels: String = "",
+)
+
 /** POST /api/app/report: the report's number. */
 @Serializable
 data class ReportSent(val id: Int)

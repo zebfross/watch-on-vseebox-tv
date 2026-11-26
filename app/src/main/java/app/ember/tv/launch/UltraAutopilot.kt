@@ -73,6 +73,7 @@ class UltraAutopilot : AccessibilityService() {
 
     override fun onDestroy() {
         hideTuning()
+        removeReminder()
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -125,6 +126,61 @@ class UltraAutopilot : AccessibilityService() {
         }
         runCatching { wm.addView(label, params); overlay = label }
             .onFailure { Log.w(TAG, "live autopilot: no overlay", it) }
+    }
+
+    // A followed game or show about to start (launch/LiveReminders.kt):
+    // a card in the corner over whatever's on, for a while, then gone.
+    private var reminder: android.view.View? = null
+    private val hideReminder = Runnable { removeReminder() }
+
+    internal fun showReminder(heading: String, title: String, detail: String) {
+        removeReminder()
+        val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val dp = resources.displayMetrics.density
+        fun text(t: String, size: Float, color: String, bold: Boolean = false) =
+            android.widget.TextView(this).apply {
+                text = t
+                textSize = size
+                setTextColor(android.graphics.Color.parseColor(color))
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((22 * dp).toInt(), (16 * dp).toInt(), (22 * dp).toInt(), (16 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18 * dp
+                setColor(android.graphics.Color.parseColor("#F00A0E16"))
+                setStroke((2 * dp).toInt(), android.graphics.Color.parseColor("#06B6D4"))
+            }
+            addView(text(heading.uppercase(), 13f, "#4CD7F6", bold = true))
+            addView(text(title, 22f, "#DFE2EE", bold = true))
+            if (detail.isNotBlank()) addView(text(detail, 15f, "#BCC9CD"))
+        }
+        val params = android.view.WindowManager.LayoutParams(
+            (440 * dp).toInt(),
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.END
+            x = (40 * dp).toInt()
+            y = (32 * dp).toInt()
+        }
+        runCatching { wm.addView(card, params); reminder = card }
+            .onFailure { Log.w(TAG, "reminder: no overlay", it) }
+        handler.removeCallbacks(hideReminder)
+        handler.postDelayed(hideReminder, REMINDER_MS)
+    }
+
+    private fun removeReminder() {
+        val v = reminder ?: return
+        reminder = null
+        runCatching { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) }
     }
 
     private fun hideTuning() {
@@ -461,6 +517,19 @@ class UltraAutopilot : AccessibilityService() {
             val service = instance ?: return false
             tune = LiveTuner.Tune(number, name, SystemClock.elapsedRealtime() + LiveTuner.TIMEOUT_MS, pkg)
             service.kickTune()
+            return true
+        }
+
+        /** How long a reminder card stays on screen. */
+        private const val REMINDER_MS = 15_000L
+
+        /**
+         * A card over whatever's on screen ([LiveReminders]): false when the
+         * autopilot isn't running, so the caller says it another way.
+         */
+        fun remind(heading: String, title: String, detail: String): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.showReminder(heading, title, detail) }
             return true
         }
 

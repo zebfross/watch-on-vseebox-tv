@@ -50,12 +50,15 @@ import kotlinx.coroutines.selects.select
 class PlayListenerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var loop: Job? = null
+    /** Followed games and shows about to start, on screen ([LiveReminders]). */
+    private var reminders: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()
         if (loop?.isActive != true) loop = scope.launch { listen() }
+        if (reminders?.isActive != true) reminders = scope.launch { LiveReminders.run(application as EmberApp, this) }
         return START_STICKY
     }
 
