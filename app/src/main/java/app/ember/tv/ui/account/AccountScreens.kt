@@ -487,9 +487,13 @@ private fun RemindersSetting(api: Api, signedIn: Boolean) {
                 app.ember.tv.launch.LiveReminders.setOn(context, on)
                 said = if (on) "Reminders are on." else "Reminders are off: nothing will pop up."
             }, icon = if (on) Icons.CLOSE else Icons.CHECK)
-            EmberButton("Show one now", {
-                scope.launch { said = app.ember.tv.launch.LiveReminders.showNow(context, api, signedIn) }
-            }, icon = Icons.TV)
+            // Test builds only (debug, or pointed at a server other than the
+            // site): to see a card without waiting for one.
+            if (app.ember.tv.BuildConfig.DEBUG || !app.ember.tv.BuildConfig.API_BASE.startsWith("https://watchonvseebox.com")) {
+                EmberButton("Show one now", {
+                    scope.launch { said = app.ember.tv.launch.LiveReminders.showNow(context, api, signedIn) }
+                }, icon = Icons.TV)
+            }
         }
         said?.let { Text(it, style = EmberType.bodySm, color = Ember.outline) }
     }
