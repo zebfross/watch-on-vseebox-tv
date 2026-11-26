@@ -87,7 +87,11 @@ class UltraAutopilot : AccessibilityService() {
 
     private val tuneTick = Runnable { tuneStep() }
 
+    /** The Live app has been on screen during this tune (see [tuneStep]). */
+    private var tuneSeen = false
+
     internal fun kickTune() {
+        tuneSeen = false
         handler.removeCallbacks(tuneTick)
         handler.postDelayed(tuneTick, 500)
         tune?.let { t -> handler.post { showTuning(t.name) } }
@@ -260,6 +264,18 @@ class UltraAutopilot : AccessibilityService() {
         handler.removeCallbacks(tuneTick)
         handler.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 120 else 700)
         val root = rootInActiveWindow
+        // They left the Live app (BACK, Home) while we were switching: they
+        // changed their mind. Stop, and take "Switching to…" down with it
+        // (it stayed up until the 40 s timeout).
+        val onScreen = root?.packageName?.toString()
+        if (onScreen == t.pkg) tuneSeen = true
+        else if (tuneSeen && onScreen != null) {
+            tune = null
+            handler.removeCallbacks(tuneTick)
+            hideTuning()
+            Log.i(TAG, "live autopilot: ${t.number} ${t.name}: left for $onScreen, stopped")
+            return
+        }
         val result = LiveTuner.step(this, root, t)
         if (result != null) {
             tune = null
