@@ -26,6 +26,8 @@ import kotlinx.coroutines.launch
 object LiveReminders {
     private const val TAG = "Ember"
     private const val PREFS = "live_reminders"
+    /** In PREFS beside the shown keys (a Boolean: they're Longs). */
+    private const val KEY_ON = "~on"
     /** How long before the start it comes up. */
     const val LEAD_MS = 60_000L
     private const val SYNC_MS = 30 * 60_000L
@@ -34,6 +36,14 @@ object LiveReminders {
     private const val LATE_MS = 2 * 60_000L
 
     private val timers = mutableMapOf<String, Job>()
+
+    /** Off in Settings: nothing comes up (Show one now still works). */
+    fun isOn(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
+
+    fun setOn(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()
+    }
 
     /** Until [scope] ends: sync, set timers, sleep, again. */
     suspend fun run(app: EmberApp, scope: CoroutineScope) {
@@ -83,6 +93,7 @@ object LiveReminders {
     }
 
     private fun show(context: Context, group: List<UpcomingEvent>, test: Boolean = false) {
+        if (!test && !isOn(context)) return
         val fresh = if (test) group else group.filter { !shown(context, it.key) }
         val e = fresh.firstOrNull() ?: return
         if (!test) fresh.forEach { markShown(context, it.key) }

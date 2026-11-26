@@ -467,19 +467,27 @@ private fun RemindersSetting(api: Api, signedIn: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf<String?>(null) }
+    var on by remember { mutableStateOf(app.ember.tv.launch.LiveReminders.isOn(context)) }
     Column(
         Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Live TV reminders", style = EmberType.titleMd, color = Ember.onSurface)
+        Text("Live TV reminders · " + if (on) "On" else "Off", style = EmberType.titleMd, color = Ember.onSurface)
         Text(
             if (signedIn) "Games and shows you follow on Live TV (Alerts, on the website) pop up on screen a minute before they start, whatever you're watching."
             else "Sign in, and games and shows you follow on Live TV (Alerts, on the website) pop up on screen a minute before they start.",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
-        EmberButton("Show one now", {
-            scope.launch { said = app.ember.tv.launch.LiveReminders.showNow(context, api, signedIn) }
-        }, icon = Icons.TV)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EmberButton(if (on) "Turn off" else "Turn on", {
+                on = !on
+                app.ember.tv.launch.LiveReminders.setOn(context, on)
+                said = if (on) "Reminders are on." else "Reminders are off: nothing will pop up."
+            }, icon = if (on) Icons.CLOSE else Icons.CHECK)
+            EmberButton("Show one now", {
+                scope.launch { said = app.ember.tv.launch.LiveReminders.showNow(context, api, signedIn) }
+            }, icon = Icons.TV)
+        }
         said?.let { Text(it, style = EmberType.bodySm, color = Ember.outline) }
     }
 }
