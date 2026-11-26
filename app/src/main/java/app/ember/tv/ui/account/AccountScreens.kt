@@ -359,7 +359,10 @@ private fun PlayOnTvSetting() {
     // Re-read the clock now and then, so "connected" turns to "not reached" if the site stops answering.
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(2_000); now = System.currentTimeMillis() } }
-    val connected = reached != null && now - reached!! < 15_000 && problem == null
+    // Each request is held by the site up to 25 s (PlayListener's WAIT_S), so
+    // a minute without an answer, or a request that failed, is a problem; 15 s
+    // said "Can't reach" for part of every held request.
+    val connected = reached != null && now - reached!! < 60_000 && problem == null
 
     Column(
         Modifier.width(520.dp).background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).then(if (allowed) Modifier.focusCard() else Modifier).padding(20.dp),
