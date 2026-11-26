@@ -1,10 +1,33 @@
-# Ember (Android TV app)
+# Watch on vSeeBox for your TV
 
-A native Android TV app for the box, on this site's API: your lists, search,
-and one-press launch into Heat VOD's own title page. Kotlin + Compose for TV.
-Sideloaded, not on the Play Store. Design: Stitch project "CineMetrics Search
-Engine", screen "Android TV - Watchlists & Lists Manager"
-(`docs/design/tv-watchlists.{png,html}`).
+The Android TV app of [Watch on vSeeBox](https://watchonvseebox.com), the
+independent guide to what's on vSeeBox's apps. Browse and search movies, shows
+and live TV on the box, keep your lists, and jump straight into a title in
+Heat VOD or VOD Ultra, or a channel in Heat Live and Live Ultra.
+
+Install it on a box from [watchonvseebox.com/app](https://watchonvseebox.com/app/).
+This is an independent project, not made or endorsed by vSeeBox or the apps it
+works with.
+
+Kotlin + Compose for TV. Licensed under the GPL-3.0 (see `LICENSE`).
+
+## What it does
+
+- **Browse and search** the site's catalog with the remote: ratings, where a
+  title is (Heat VOD, VOD Ultra), seasons and episodes, trailers.
+- **Your lists and follows**, from your account on the site. Sign in by
+  scanning a QR code with your phone, or with email and password.
+- **One press to watch:** opens the title, episode or channel in the app that
+  has it.
+- **Autopilot** (an accessibility service, optional): presses the buttons the
+  other apps need, such as VOD Ultra's search and Play, or Heat Live's channel
+  number.
+- **Play on TV:** pick something on the website on your phone and it starts on
+  the TV.
+- **Live TV reminders:** games and shows you follow pop up a minute before they
+  start; OK switches to the channel.
+- **Watched episodes:** episodes you start are marked, and a show opens on the
+  next one.
 
 ## Build
 
@@ -12,70 +35,74 @@ Needs the Android SDK (`local.properties` → `sdk.dir`) and JDK 17+ (Android
 Studio's bundled one works):
 
     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-    ./gradlew assembleRelease                                  # → app/build/outputs/apk/release/app-release.apk
-    ./gradlew assembleDebug -PemberApi=http://10.0.2.2:8080    # against the local dev server, from an emulator
+    ./gradlew assembleSideloadDebug                                   # → app/build/outputs/apk/sideload/debug/
+    ./gradlew assembleSideloadDebug -PemberApi=http://10.0.2.2:8080   # against a local server, from an emulator
 
-To compare the two builds on one box, `./gradlew assembleSideloadRelease
-assemblePlayRelease -PemberSideBySide` makes the Play one its own app
-("Ember (Play)", `app.ember.tv.play`, signing in as "Ember TV (model, Play)"),
-installed beside the website one. Testing only: the real Play build keeps
-`app.ember.tv`.
+Two flavours:
 
-`emberApi` defaults to https://watchonvseebox.com. Release builds are signed
-with the debug key for now.
+- `sideload`, the one on the website: updates itself, has the autopilot.
+- `play`, for Google Play, whose policies allow neither.
+
+`-PemberTestCopy` builds a test copy (`app.ember.tv.test`) that installs beside
+the real app, without touching it.
+
+Release builds are signed with the key named in your
+`~/.gradle/gradle.properties` (`emberKeystore`, `emberKeystorePassword`,
+`emberKeyAlias`, `emberKeyPassword`), or the debug key without them. Only
+builds signed with the project's own key can update the published app; yours
+install as a separate copy.
+
+`installer/` is "Watch on vSeeBox Installer", what the website's Downloader
+code fetches: it installs the app the way a store does, so Android lets its
+autopilot run.
 
 ## How it works
 
-- **Sign-in, from a phone:** the TV calls `POST /api/tv/pair` and shows a QR
-  code of `/tv?code=…` plus the code itself. On the phone, the site's /tv page
-  asks you to sign in if needed (email login and Google/GitHub both come back
-  via `?next=`), then "Connect TV". Meanwhile the TV asks
-  `POST /api/tv/pair/claim` every 3 s and, once approved, gets a personal API
-  key named "Ember TV (model)", made at that moment (re-pairing replaces it).
-  Codes last 10 minutes and the TV fetches a fresh one when one runs out.
-  Server side: `server/src/server/tv_pairing.gleam`, `tv_pages.gleam`.
-- **Sign-in, with the remote:** "Use email and password instead" still works:
-  the app signs in, makes the same named key from that session, and signs the
-  session out again.
-- **API:** the internal `/api/…` endpoints with `Authorization: Bearer wovb_…`
-  (lists, list titles, title detail, search). Lists can't be reordered: the
-  server keeps newest-first.
-- **Heat VOD launch** (`launch/`): Heat VOD's exported `DetailActivity` takes a
-  `load_datas` parcel of its own `com.chuangkevideo.bean.Movie` (kept by name
-  in ProGuard). Heat VOD has to sign in through its splash first, so we start
-  the splash, then the title once Heat VOD's home screen is up. Ember sees
-  that with Usage access (`launch/HeatVodReady.kt`), asked for the first time
-  a Heat VOD title is played (Not now: never again); without it, the title
-  opens a fixed 4.5 s after the splash. That second start happens from the
-  background, which Android 10+ blocks except within ~10 s of the app's own
-  activity starting, so each launch goes through a fresh invisible
-  `HeatVodLaunchActivity`. Fallback: Heat VOD's search with the title typed in.
-- **VOD Ultra** only exports its splash, so "VOD Ultra" just opens the app.
+- **The API:** the site's `/api/…` endpoints, with `Authorization: Bearer
+  wovb_…`: a personal key made when the TV signs in. The public part is
+  documented at [watchonvseebox.com/developers](https://watchonvseebox.com/developers).
+- **Sign-in from a phone:** the TV asks `POST /api/tv/pair` for a code and
+  shows it as a QR code of `/tv?code=…`. Approving it on the phone gives the
+  TV its key (`POST /api/tv/pair/claim`, asked every few seconds).
+- **Heat VOD** (`launch/`): its exported `DetailActivity` takes a `load_datas`
+  parcel of its own `com.chuangkevideo.bean.Movie`, rebuilt here field for
+  field (kept by name in ProGuard). Heat VOD has to sign in through its splash
+  first, so the app starts the splash, then the title once Heat VOD's home
+  screen is up. That second start comes from the background, which Android 10+
+  allows only just after the app's own activity starts, so each launch goes
+  through a fresh, invisible `HeatVodLaunchActivity`.
+- **VOD Ultra and the Live apps** only export their splash screens: the
+  autopilot (`launch/UltraAutopilot.kt`, `LiveTuner.kt`) finds the title or
+  types the channel number on screen. Without it, the app opens them and says
+  what to press.
+- **Play on TV and reminders** (`launch/PlayListener.kt`,
+  `LiveReminders.kt`): a foreground service, started at boot and after
+  updates, holds a long-polling request to the site for titles sent from the
+  website, and asks every few minutes what you follow is starting soon.
+  Reminders are drawn by the autopilot over whatever's on screen.
 
 ## Testing on an emulator
 
-There's no Android TV system image installed; a 1920×1080, 320 dpi AVD on the
-phone image (`Ember_TV_Test`) works for layout and D-pad testing:
+A 1920×1080, 320 dpi AVD on a phone image works for layout and D-pad testing:
 
-    emulator -avd Ember_TV_Test -port 5560 -no-window -no-audio &
-    adb -s emulator-5560 install -r app/build/outputs/apk/debug/app-debug.apk
-    adb -s emulator-5560 shell input keyevent KEYCODE_DPAD_DOWN   # drive it with the remote keys
-    adb -s emulator-5560 exec-out screencap -p > shot.png
+    emulator -avd <your AVD> -no-audio &
+    adb install -r app/build/outputs/apk/sideload/debug/app-sideload-debug.apk
+    adb shell input keyevent KEYCODE_DPAD_DOWN   # drive it with the remote's keys
+    adb exec-out screencap -p > shot.png
 
-## Crashes
+Button presses sent with `adb shell input` don't reach accessibility services,
+so the autopilot only sees real remote (or keyboard) presses.
 
-Ember saves a crash report when it crashes (`crash/CrashReporter.kt`) and
-sends it to `POST /api/app/crash` the next time it starts. The admins read
-them at `/admin/crashes`, grouped by what crashed (`server/crashes.gleam`).
+## Crashes and reports
 
-Release builds are shrunk by R8, so traces name classes like `Y.o.a`.
-`scripts/release_ember.py` keeps each release's mapping
-(`data/app/mappings/ember-<code>-sideload.txt`, and on the droplet); decode a
-trace with it:
+The app saves a crash report when it crashes (`crash/CrashReporter.kt`) and
+sends it to `POST /api/app/crash` the next time it starts. Settings → Report a
+problem sends the box's details and the app's recent log
+(`data/Diagnostics.kt`), then shows a QR code to describe the problem from a
+phone. Release builds are shrunk by R8; each release's mapping is kept to
+decode its traces.
 
-    scripts/decode_crash.py 3 < trace.txt
-    scripts/decode_crash.py --mapping app/build/outputs/mapping/sideloadRelease/mapping.txt < trace.txt   # your own build
+## Contributing
 
-For the Play build, upload its mapping in Play Console too
-(`app/build/outputs/mapping/playRelease/mapping.txt`).
-
+Issues and pull requests are welcome. Test on a box (or an emulator) with the
+remote's D-pad: everything has to work without a touchscreen.
