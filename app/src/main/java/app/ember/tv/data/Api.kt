@@ -249,7 +249,7 @@ class Api(
      * with this TV's key when it has one so the site knows who it's from.
      * The report's number, to tell the person.
      */
-    suspend fun reportProblem(installId: String, report: Diagnostics.Report, problem: String): Int {
+    suspend fun reportProblem(installId: String, report: Diagnostics.Report, problem: String): ReportSent {
         val payload = buildJsonObject {
             put("install_id", installId)
             put("version", BuildConfig.VERSION_NAME)
@@ -258,7 +258,7 @@ class Api(
             put("info", report.info.toString())
             put("logs", report.logs)
         }
-        return send<ReportSent>("POST", "/api/app/report", payload.toString()).id
+        return send<ReportSent>("POST", "/api/app/report", payload.toString())
     }
 
     // ---- plumbing ----------------------------------------------------------

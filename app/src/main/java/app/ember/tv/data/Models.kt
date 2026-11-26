@@ -246,4 +246,8 @@ data class UpcomingEvent(
 
 /** POST /api/app/report: the report's number. */
 @Serializable
-data class ReportSent(val id: Int)
+data class ReportSent(
+    val id: Int,
+    /** A page to describe it in their own words, shown as a QR code. */
+    @SerialName("details_url") val detailsUrl: String? = null,
+)

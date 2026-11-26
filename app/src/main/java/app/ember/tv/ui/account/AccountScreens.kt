@@ -512,6 +512,7 @@ private fun ReportProblemSetting(api: Api, signedIn: Boolean) {
     // null: closed; "": choosing; else what's happening.
     var step by remember { mutableStateOf<String?>(null) }
     var sentId by remember { mutableStateOf<Int?>(null) }
+    var detailsUrl by remember { mutableStateOf<String?>(null) }
     val firstChoice = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
     Column(
@@ -537,7 +538,9 @@ private fun ReportProblemSetting(api: Api, signedIn: Boolean) {
                                 val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                     app.ember.tv.data.Diagnostics.collect(context, problem, signedIn)
                                 }
-                                sentId = api.reportProblem(app.ember.tv.data.Telemetry.installId(context), report, problem)
+                                val sent = api.reportProblem(app.ember.tv.data.Telemetry.installId(context), report, problem)
+                                sentId = sent.id
+                                detailsUrl = sent.detailsUrl
                                 "sent"
                             } catch (e: Exception) {
                                 "Couldn't send it: ${e.message ?: "no connection"}. Try again in a moment."
@@ -555,6 +558,22 @@ private fun ReportProblemSetting(api: Api, signedIn: Boolean) {
                     else step.orEmpty(),
                     style = EmberType.bodySm, color = if (step == "sent") Ember.onSurface else Ember.error,
                 )
+                // Typing on a remote is no fun: a phone, to say what happened.
+                val url = detailsUrl
+                if (step == "sent" && url != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(10.dp)).padding(8.dp)) {
+                            QrCode(url, Modifier.size(150.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Tell us what happened", style = EmberType.titleMd, color = Ember.onSurface)
+                            Text(
+                                "Scan this with your phone's camera and say what you were doing and what went wrong. It goes with this report.",
+                                style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 EmberButton("Done", { step = null }, modifier = Modifier.focusRequester(doneButton))
                 LaunchedEffect(step) { repeat(10) { if (runCatching { doneButton.requestFocus() }.isSuccess) return@LaunchedEffect; delay(50) } }
             }
