@@ -240,6 +240,8 @@ data class UpcomingEvent(
     val start: Long,
     /** "CH 772 · FOX 32 Chicago, CH 812 · FS1 +2". */
     val channels: String = "",
+    /** The first of them: OK on the reminder switches to it. */
+    val channel: LiveChannel? = null,
 )
 
 /** POST /api/app/report: the report's number. */

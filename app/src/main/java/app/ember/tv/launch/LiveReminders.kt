@@ -77,6 +77,7 @@ object LiveReminders {
         val coming = if (signedIn) runCatching { api.upcoming() }.getOrDefault(emptyList()) else emptyList()
         val group = coming.groupBy { it.start }.minByOrNull { it.key }?.value
             ?: listOf(UpcomingEvent("sample", "NFL: Packers at Bears", System.currentTimeMillis() / 1000 + 300, "CH 772 · FOX 32 Chicago"))
+            // A sample has nowhere to go.
         show(context, group, test = true)
         return if (group.first().key == "sample") "A sample: nothing you follow starts in the next 6 hours." else "Your next one: ${group.first().title}."
     }
@@ -101,7 +102,7 @@ object LiveReminders {
             },
         ).joinToString("\n")
         Log.i(TAG, "reminders: ${e.title} +${others.size} ($heading)")
-        if (!UltraAutopilot.remind(heading, e.title, detail)) {
+        if (!UltraAutopilot.remind(heading, e.title, detail, e.channel)) {
             Toast.makeText(context, "$heading: ${e.title}\n$detail".trim(), Toast.LENGTH_LONG).show()
         }
     }

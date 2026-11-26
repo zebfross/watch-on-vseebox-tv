@@ -3,12 +3,15 @@
      windows, and acts only while Ember has asked it to play a title; and
      Heat VOD's, only to see when it's ready, so a title opens there without
      a fixed wait (launch/HeatVodLaunchActivity.kt); and Heat Live's, only
-     while Ember is tuning it to a channel (launch/LiveTuner.kt). -->
+     while Ember is tuning it to a channel (launch/LiveTuner.kt). It sees the
+     remote's buttons, and takes OK only while a Live TV reminder is on
+     screen (launch/LiveReminders.kt): OK switches to that channel. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:packageNames="com.google.heatvodultra,com.google.heatvod,com.google.heatlive"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRequestFilterKeyEvents"
+    android:canRequestFilterKeyEvents="true"
     android:notificationTimeout="200"
     android:canRetrieveWindowContent="true"
     android:description="@string/autopilot_description"

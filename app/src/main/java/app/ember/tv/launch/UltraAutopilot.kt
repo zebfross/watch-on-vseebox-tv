@@ -133,8 +133,47 @@ class UltraAutopilot : AccessibilityService() {
     private var reminder: android.view.View? = null
     private val hideReminder = Runnable { removeReminder() }
 
-    internal fun showReminder(heading: String, title: String, detail: String) {
+    /** Where OK goes while the reminder is up. */
+    private var reminderChannel: app.ember.tv.data.LiveChannel? = null
+
+    /**
+     * The remote's buttons: OK while a reminder with a channel is on screen
+     * switches to it (and BACK just closes the card); everything else goes
+     * to the app on screen as usual.
+     */
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        val channel = reminderChannel
+        if (reminder == null || channel == null) return false
+        return when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                    removeReminder()
+                    handler.post { watchChannel(channel) }
+                }
+                true
+            }
+            android.view.KeyEvent.KEYCODE_BACK -> {
+                if (event.action == android.view.KeyEvent.ACTION_UP) removeReminder()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun watchChannel(channel: app.ember.tv.data.LiveChannel) {
+        val app = LiveLauncher.appsFor(this, channel.app).firstOrNull()
+        if (app == null) {
+            android.widget.Toast.makeText(this, "Install ${LiveLauncher.needed(channel.app)} to watch ${channel.name}.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        Log.i(TAG, "reminder: OK, to ${channel.name}")
+        LiveLauncher.open(this, app, channel.number, channel.name, via = "reminder")
+    }
+
+    internal fun showReminder(heading: String, title: String, detail: String, channel: app.ember.tv.data.LiveChannel? = null) {
         removeReminder()
+        reminderChannel = channel
         val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
         val dp = resources.displayMetrics.density
         fun text(t: String, size: Float, color: String, bold: Boolean = false) =
@@ -157,6 +196,11 @@ class UltraAutopilot : AccessibilityService() {
             addView(text(heading.uppercase(), 13f, "#4CD7F6", bold = true))
             addView(text(title, 22f, "#DFE2EE", bold = true))
             if (detail.isNotBlank()) addView(text(detail, 15f, "#BCC9CD"))
+            if (channel != null) {
+                addView(text("Press OK to watch on ${channel.name}", 14f, "#4CD7F6", bold = true).apply {
+                    setPadding(0, (8 * dp).toInt(), 0, 0)
+                })
+            }
         }
         val params = android.view.WindowManager.LayoutParams(
             (440 * dp).toInt(),
@@ -180,6 +224,7 @@ class UltraAutopilot : AccessibilityService() {
     private fun removeReminder() {
         val v = reminder ?: return
         reminder = null
+        reminderChannel = null
         runCatching { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) }
     }
 
@@ -527,9 +572,9 @@ class UltraAutopilot : AccessibilityService() {
          * A card over whatever's on screen ([LiveReminders]): false when the
          * autopilot isn't running, so the caller says it another way.
          */
-        fun remind(heading: String, title: String, detail: String): Boolean {
+        fun remind(heading: String, title: String, detail: String, channel: app.ember.tv.data.LiveChannel? = null): Boolean {
             val service = instance ?: return false
-            service.handler.post { service.showReminder(heading, title, detail) }
+            service.handler.post { service.showReminder(heading, title, detail, channel) }
             return true
         }
 
