@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  * shows no notifications, so the card is how it's seen.
  *
  * Runs inside the Play on TV service ([PlayListenerService]), which stays
- * up while signed in: every [SYNC_MS] it asks the site what's coming
+ * up while signed in: every [SYNC_MS] (5 minutes) it asks the site what's coming
  * (GET /api/tv/upcoming, the next 6 hours) and keeps a timer per event.
  * Each event comes up once ([shown], kept a day).
  */
@@ -30,7 +30,10 @@ object LiveReminders {
     private const val KEY_ON = "~on"
     /** How long before the start it comes up. */
     const val LEAD_MS = 60_000L
-    private const val SYNC_MS = 30 * 60_000L
+    /** Often enough that a follow added just now still gets its reminder
+     *  (with 30 minutes, The Nun II followed 6 minutes before its start
+     *  didn't, 2026-11-25). */
+    private const val SYNC_MS = 5 * 60_000L
     private const val RETRY_MS = 5 * 60_000L
     /** One that started this long ago still comes up (the box was asleep, say). */
     private const val LATE_MS = 2 * 60_000L
@@ -46,7 +49,11 @@ object LiveReminders {
     }
 
     /** Until [scope] ends: sync, set timers, sleep, again. */
+    /** The service's, while it runs: Show one now sets timers in it too. */
+    private var runScope: CoroutineScope? = null
+
     suspend fun run(app: EmberApp, scope: CoroutineScope) {
+        runScope = scope
         while (scope.isActive) {
             if (!app.session.signedIn.value) return
             val wait = runCatching { app.api.upcoming() }
@@ -85,6 +92,8 @@ object LiveReminders {
      */
     suspend fun showNow(context: Context, api: app.ember.tv.data.Api, signedIn: Boolean): String {
         val coming = if (signedIn) runCatching { api.upcoming() }.getOrDefault(emptyList()) else emptyList()
+        // A fresh look at what's coming: set its timers now, not at the next sync.
+        runScope?.let { if (coming.isNotEmpty()) schedule(context, it, coming) }
         val group = coming.groupBy { it.start }.minByOrNull { it.key }?.value
             ?: listOf(UpcomingEvent("sample", "NFL: Packers at Bears", System.currentTimeMillis() / 1000 + 60, "CH 772 · FOX 32 Chicago"))
             // A sample has nowhere to go.
