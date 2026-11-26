@@ -233,9 +233,14 @@ class PlayListenerService : Service() {
 }
 
 /** After the box restarts: listen again without opening Ember. */
+/**
+ * Starts Play on TV (and the Live TV reminders) when the box boots, and
+ * right after the app is updated: an update stops the service, and without
+ * this it stayed stopped until someone opened the app.
+ */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = context.applicationContext as EmberApp
         if (app.session.signedIn.value) PlayListenerService.start(context)
     }
