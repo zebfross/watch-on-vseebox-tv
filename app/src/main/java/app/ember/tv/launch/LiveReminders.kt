@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Reminders for Live TV: a game or show the person follows on the site
- * (Alerts: "Bears", "UFC", "Jeopardy") comes up on screen [LEAD_MS] before
+ * (Alerts: "Bears", "UFC", "Jeopardy") comes up on screen [LEAD_MS] (a minute) before
  * it starts, over whatever's on: a card from the autopilot
  * ([UltraAutopilot.remind]), or a toast without it. This box's launcher
  * shows no notifications, so the card is how it's seen.
@@ -27,7 +27,7 @@ object LiveReminders {
     private const val TAG = "Ember"
     private const val PREFS = "live_reminders"
     /** How long before the start it comes up. */
-    const val LEAD_MS = 5 * 60_000L
+    const val LEAD_MS = 60_000L
     private const val SYNC_MS = 30 * 60_000L
     private const val RETRY_MS = 5 * 60_000L
     /** One that started this long ago still comes up (the box was asleep, say). */
@@ -76,7 +76,7 @@ object LiveReminders {
     suspend fun showNow(context: Context, api: app.ember.tv.data.Api, signedIn: Boolean): String {
         val coming = if (signedIn) runCatching { api.upcoming() }.getOrDefault(emptyList()) else emptyList()
         val group = coming.groupBy { it.start }.minByOrNull { it.key }?.value
-            ?: listOf(UpcomingEvent("sample", "NFL: Packers at Bears", System.currentTimeMillis() / 1000 + 300, "CH 772 · FOX 32 Chicago"))
+            ?: listOf(UpcomingEvent("sample", "NFL: Packers at Bears", System.currentTimeMillis() / 1000 + 60, "CH 772 · FOX 32 Chicago"))
             // A sample has nowhere to go.
         show(context, group, test = true)
         return if (group.first().key == "sample") "A sample: nothing you follow starts in the next 6 hours." else "Your next one: ${group.first().title}."
@@ -88,7 +88,7 @@ object LiveReminders {
         if (!test) fresh.forEach { markShown(context, it.key) }
         val minutes = Math.round((e.start * 1000 - System.currentTimeMillis()) / 60_000.0).toInt()
         val heading = when {
-            minutes >= 2 -> "Starting in $minutes min"
+            minutes >= 1 -> "Starting in $minutes min"
             minutes >= -1 -> "Starting now"
             else -> "Started ${-minutes} min ago"
         }

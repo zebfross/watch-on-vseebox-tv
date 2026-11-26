@@ -473,8 +473,8 @@ private fun RemindersSetting(api: Api, signedIn: Boolean) {
     ) {
         Text("Live TV reminders", style = EmberType.titleMd, color = Ember.onSurface)
         Text(
-            if (signedIn) "Games and shows you follow on Live TV (Alerts, on the website) pop up on screen 5 minutes before they start, whatever you're watching."
-            else "Sign in, and games and shows you follow on Live TV (Alerts, on the website) pop up on screen 5 minutes before they start.",
+            if (signedIn) "Games and shows you follow on Live TV (Alerts, on the website) pop up on screen a minute before they start, whatever you're watching."
+            else "Sign in, and games and shows you follow on Live TV (Alerts, on the website) pop up on screen a minute before they start.",
             style = EmberType.bodySm, color = Ember.onSurfaceVariant,
         )
         EmberButton("Show one now", {
