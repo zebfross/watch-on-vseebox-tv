@@ -197,7 +197,7 @@ class UltraAutopilot : AccessibilityService() {
             addView(text(title, 22f, "#DFE2EE", bold = true))
             if (detail.isNotBlank()) addView(text(detail, 15f, "#BCC9CD"))
             if (channel != null) {
-                addView(text("Press OK to watch on ${channel.name}", 14f, "#4CD7F6", bold = true).apply {
+                addView(text("OK: watch on ${channel.name} · BACK: close", 14f, "#4CD7F6", bold = true).apply {
                     setPadding(0, (8 * dp).toInt(), 0, 0)
                 })
             }
@@ -206,7 +206,11 @@ class UltraAutopilot : AccessibilityService() {
             (440 * dp).toInt(),
             android.view.WindowManager.LayoutParams.WRAP_CONTENT,
             android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            // With a channel, the card takes the remote while it's up (OK
+            // watches, anything else closes it): on the vSeeBox, the
+            // remote's buttons are re-sent by its Remote Setup service and
+            // never reach onKeyEvent. Without one, it leaves the remote alone.
+            (if (channel != null) 0 else android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or
                 android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT,
@@ -215,7 +219,21 @@ class UltraAutopilot : AccessibilityService() {
             x = (40 * dp).toInt()
             y = (32 * dp).toInt()
         }
-        runCatching { wm.addView(card, params); reminder = card }
+        if (channel != null) {
+            card.isFocusable = true
+            card.isFocusableInTouchMode = true
+            card.setOnKeyListener { _, keyCode, event ->
+                if (event.action != android.view.KeyEvent.ACTION_UP) return@setOnKeyListener true
+                removeReminder()
+                when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A ->
+                        handler.post { watchChannel(channel) }
+                }
+                true
+            }
+        }
+        runCatching { wm.addView(card, params); reminder = card; if (channel != null) card.requestFocus() }
             .onFailure { Log.w(TAG, "reminder: no overlay", it) }
         handler.removeCallbacks(hideReminder)
         handler.postDelayed(hideReminder, REMINDER_MS)
