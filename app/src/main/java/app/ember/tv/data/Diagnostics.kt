@@ -91,6 +91,11 @@ object Diagnostics {
                 put("enabled_services", services)
                 put("display_over_apps", runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false))
                 put("can_open_from_background", runCatching { PlayListenerService.canOpenFromBackground(context) }.getOrDefault(false))
+                // When it last came on and last went off (0: never, since this
+                // was added): tells "never turned on" from "turned off again".
+                val life = context.getSharedPreferences(UltraAutopilot.LIFECYCLE_PREFS, Context.MODE_PRIVATE)
+                put("last_connected", life.getLong(UltraAutopilot.KEY_CONNECTED_AT, 0L))
+                put("last_unbound", life.getLong(UltraAutopilot.KEY_UNBOUND_AT, 0L))
             }
             putJsonObject("apps") { versions.forEach { (k, v) -> put(k, v) } }
         }
@@ -138,9 +143,13 @@ object Diagnostics {
 
     /** The app's own recent log (Android lets an app read its own), newest last. */
     private fun ownLog(): String = runCatching {
-        val proc = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "600", "--pid=${Process.myPid()}")
+        val proc = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "3000", "--pid=${Process.myPid()}")
             .redirectErrorStream(true).start()
-        val text = proc.inputStream.bufferedReader().use { it.readText() }
+        // Without the renderer's "Davey!" slow-frame lines: on some boxes
+        // they were nearly every line, crowding out the app's own.
+        val text = proc.inputStream.bufferedReader().useLines { lines ->
+            lines.filterNot { "Davey!" in it }.joinToString("\n")
+        }
         proc.waitFor()
         // The server takes ~48 KB; send the newest 40.
         if (text.length > MAX_LOG) text.takeLast(MAX_LOG) else text

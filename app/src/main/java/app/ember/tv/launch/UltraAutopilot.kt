@@ -51,6 +51,16 @@ class UltraAutopilot : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        Log.i(TAG, "autopilot: connected")
+        noteLifecycle(this, KEY_CONNECTED_AT)
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        // Android unbinds the service when the switch goes off (by hand, or
+        // by the box): when that happened goes in the problem report.
+        Log.i(TAG, "autopilot: unbound")
+        noteLifecycle(this, KEY_UNBOUND_AT)
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -627,6 +637,18 @@ class UltraAutopilot : AccessibilityService() {
     }
 
     companion object {
+        /** When the service last connected and last unbound (wall clock, ms), for problem reports. */
+        const val LIFECYCLE_PREFS = "autopilot_lifecycle"
+        const val KEY_CONNECTED_AT = "connected_at"
+        const val KEY_UNBOUND_AT = "unbound_at"
+
+        private fun noteLifecycle(context: Context, key: String) {
+            runCatching {
+                context.getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong(key, System.currentTimeMillis()).apply()
+            }
+        }
+
         private const val TAG = "Ember"
         private const val MAX_SCROLLS = 40
         /** Ember back in front this long, after VOD Ultra: it died. */
