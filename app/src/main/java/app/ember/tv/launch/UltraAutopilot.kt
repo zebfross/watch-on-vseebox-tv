@@ -31,9 +31,22 @@ import android.view.accessibility.AccessibilityNodeInfo
  * It acts only on VOD Ultra's windows and only while a request from Ember is
  * pending (a minute at most); otherwise it does nothing. If VOD Ultra's
  * screens change, it gives up and leaves the person where it got to.
+ *
+ * VOD Ultra can die on the way: from cold, its home screen sorts its whole
+ * catalog on the main thread (MainActivity.onCreate, 4 random titles for the
+ * banner), which on the box can wait on storage for over 5 s. The system
+ * calls that an ANR and the box kills it without asking, back to Ember (3
+ * times on 2026-11-25/26). Then it's opened once more ([relaunch]): warm,
+ * it starts in a moment.
+ *
+ * The steps run on their own thread ([work]): looking at a frozen app's
+ * screen blocks for up to 5 s, which held Ember's main thread too. Overlays
+ * and toasts stay on the main thread ([handler]).
  */
 class UltraAutopilot : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
+    private val workThread = android.os.HandlerThread("autopilot").apply { start() }
+    private val work = Handler(workThread.looper)
     private val tick = Runnable { step() }
 
     override fun onServiceConnected() {
@@ -51,22 +64,25 @@ class UltraAutopilot : AccessibilityService() {
         }
         if (event?.packageName?.toString() in LiveTuner.TUNABLE) {
             val t = tune ?: return
-            handler.removeCallbacks(tuneTick)
+            work.removeCallbacks(tuneTick)
             // Typing: each key's results come quickly, so look sooner.
-            handler.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 80 else 300)
+            work.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 80 else 300)
             return
         }
         if (pending == null) {
             if (SystemClock.elapsedRealtime() < resumeUntil) {
-                handler.removeCallbacks(resumeTick)
-                handler.postDelayed(resumeTick, 200)
+                work.removeCallbacks(resumeTick)
+                work.postDelayed(resumeTick, 200)
             }
             return
         }
+        // VOD Ultra is up, even while its screen can't be read yet (a busy
+        // start blocks that for seconds): for relaunchIfDied.
+        if (event?.packageName?.toString() == WatchLauncher.VOD_ULTRA) pending?.ultraSeen = true
         // Screens settle over several events: act once they've quietened
         // (sooner while scrolling to an episode: see EPISODE_STEP_MS).
-        handler.removeCallbacks(tick)
-        handler.postDelayed(tick, if (scrollingToEpisode()) 200 else 350)
+        work.removeCallbacks(tick)
+        work.postDelayed(tick, if (scrollingToEpisode()) 200 else 350)
     }
 
     override fun onInterrupt() {}
@@ -76,13 +92,15 @@ class UltraAutopilot : AccessibilityService() {
         removeReminder()
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
+        work.removeCallbacksAndMessages(null)
+        workThread.quitSafely()
         super.onDestroy()
     }
 
     /** Called when a request arrives: VOD Ultra may already be on screen. */
     internal fun kick() {
-        handler.removeCallbacks(tick)
-        handler.postDelayed(tick, 500)
+        work.removeCallbacks(tick)
+        work.postDelayed(tick, 500)
     }
 
     private val tuneTick = Runnable { tuneStep() }
@@ -92,8 +110,8 @@ class UltraAutopilot : AccessibilityService() {
 
     internal fun kickTune() {
         tuneSeen = false
-        handler.removeCallbacks(tuneTick)
-        handler.postDelayed(tuneTick, 500)
+        work.removeCallbacks(tuneTick)
+        work.postDelayed(tuneTick, 500)
         tune?.let { t -> handler.post { showTuning(t.name) } }
     }
 
@@ -146,6 +164,7 @@ class UltraAutopilot : AccessibilityService() {
      * to the app on screen as usual.
      */
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) pending?.backPressed = true
         val channel = reminderChannel
         if (reminder == null || channel == null) return false
         return when (event.keyCode) {
@@ -261,8 +280,8 @@ class UltraAutopilot : AccessibilityService() {
         val t = tune ?: return
         // Keep checking: Heat Live's player sends few events once it's still.
         // While typing, often: that's what paces the keys (LiveTuner.KEY_GAP_MS).
-        handler.removeCallbacks(tuneTick)
-        handler.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 120 else 700)
+        work.removeCallbacks(tuneTick)
+        work.postDelayed(tuneTick, if (t.stage == LiveTuner.Stage.Search) 120 else 700)
         val root = rootInActiveWindow
         // They left the Live app (BACK, Home) while we were switching: they
         // changed their mind. Stop, and take "Switching to…" down with it
@@ -271,18 +290,20 @@ class UltraAutopilot : AccessibilityService() {
         if (onScreen == t.pkg) tuneSeen = true
         else if (tuneSeen && onScreen != null) {
             tune = null
-            handler.removeCallbacks(tuneTick)
-            hideTuning()
+            work.removeCallbacks(tuneTick)
+            handler.post { hideTuning() }
             Log.i(TAG, "live autopilot: ${t.number} ${t.name}: left for $onScreen, stopped")
             return
         }
         val result = LiveTuner.step(this, root, t)
         if (result != null) {
             tune = null
-            handler.removeCallbacks(tuneTick)
-            hideTuning()
+            work.removeCallbacks(tuneTick)
+            handler.post {
+                hideTuning()
+                if (result != LiveTuner.Result.Tuned) LiveTuner.fallback(this, t)
+            }
             Log.i(TAG, "live autopilot: ${t.number} ${t.name}: $result")
-            if (result != LiveTuner.Result.Tuned) LiveTuner.fallback(this, t)
         }
     }
 
@@ -295,15 +316,15 @@ class UltraAutopilot : AccessibilityService() {
 
     private fun watchForResume() {
         resumeUntil = SystemClock.elapsedRealtime() + RESUME_WATCH_MS
-        handler.removeCallbacks(resumeTick)
-        handler.postDelayed(resumeTick, 500)
+        work.removeCallbacks(resumeTick)
+        work.postDelayed(resumeTick, 500)
     }
 
     private fun resumeStep() {
         if (SystemClock.elapsedRealtime() > resumeUntil) return
         // Events may be few while the player starts: look again shortly.
-        handler.removeCallbacks(resumeTick)
-        handler.postDelayed(resumeTick, 700)
+        work.removeCallbacks(resumeTick)
+        work.postDelayed(resumeTick, 700)
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != WatchLauncher.VOD_ULTRA) return
         if (root.findAccessibilityNodeInfosByText("restore the last playback progress").isEmpty()) return
@@ -312,7 +333,7 @@ class UltraAutopilot : AccessibilityService() {
         click(confirm)
         Log.i(TAG, "autopilot: resumed from where it was left")
         resumeUntil = 0L
-        handler.removeCallbacks(resumeTick)
+        work.removeCallbacks(resumeTick)
     }
 
     private fun step() {
@@ -323,12 +344,19 @@ class UltraAutopilot : AccessibilityService() {
             return
         }
         // Keep checking while waiting (results load without much event traffic).
-        handler.removeCallbacks(tick)
-        handler.postDelayed(tick, if (scrollingToEpisode()) EPISODE_STEP_MS else 1_000)
+        work.removeCallbacks(tick)
+        work.postDelayed(tick, if (scrollingToEpisode()) EPISODE_STEP_MS else 1_000)
 
         val root = rootInActiveWindow
-        Log.d(TAG, "autopilot: ${p.stage}, window ${root?.packageName}")
-        if (root == null || root.packageName?.toString() != WatchLauncher.VOD_ULTRA) return
+        val onScreen = root?.packageName?.toString()
+        Log.d(TAG, "autopilot: ${p.stage}, window $onScreen")
+        if (onScreen == WatchLauncher.VOD_ULTRA) {
+            p.ultraSeen = true
+            p.backSince = 0L
+        } else if (onScreen == packageName && p.ultraSeen) {
+            relaunchIfDied(p)
+        }
+        if (root == null || onScreen != WatchLauncher.VOD_ULTRA) return
 
         // Title page, one episode: find it in the season rows.
         val ep = p.episode
@@ -341,7 +369,7 @@ class UltraAutopilot : AccessibilityService() {
             if (episodeStep(root, seasons, p, ep.first, ep.second)) {
                 Log.i(TAG, "autopilot: playing \"${p.title}\" S${ep.first} E${ep.second}")
                 pending = null
-                handler.removeCallbacks(tick)
+                work.removeCallbacks(tick)
                 watchForResume()
             }
             return
@@ -354,7 +382,7 @@ class UltraAutopilot : AccessibilityService() {
                 click(play)
                 Log.i(TAG, "autopilot: playing \"${p.title}\"")
                 pending = null
-                handler.removeCallbacks(tick)
+                work.removeCallbacks(tick)
                 watchForResume()
                 return
             }
@@ -513,6 +541,33 @@ class UltraAutopilot : AccessibilityService() {
     }
 
     /** On the title page, scrolling to one episode: steps come quicker. */
+    /**
+     * Ember's back in front after VOD Ultra was up, and BACK wasn't pressed
+     * (the only way out of VOD Ultra that lands on Ember; Home goes to the
+     * launcher): VOD Ultra died (see the class comment). Once it's been so
+     * for [GONE_MS], open VOD Ultra again, once, and start over from its
+     * home screen. Other buttons don't count: people press OK at a frozen
+     * screen.
+     */
+    private fun relaunchIfDied(p: Pending) {
+        if (p.relaunched || p.backPressed) return
+        val now = SystemClock.elapsedRealtime()
+        if (p.backSince == 0L) { p.backSince = now; return }
+        if (now - p.backSince < GONE_MS) return
+        p.relaunched = true
+        p.ultraSeen = false
+        p.backSince = 0L
+        p.stage = Stage.Waiting
+        p.deadline = now + RELAUNCH_MS
+        Log.i(TAG, "autopilot: VOD Ultra closed on its own; opening it again for \"${p.title}\"")
+        handler.post {
+            if (!WatchLauncher.openVodUltra(this, fresh = true)) {
+                Log.w(TAG, "autopilot: couldn't reopen VOD Ultra")
+                if (pending === p) pending = null
+            }
+        }
+    }
+
     private fun scrollingToEpisode(): Boolean = pending?.let { it.episode != null && it.stage == Stage.Opened } ?: false
 
     /** Stops, leaving the person on the title page. */
@@ -548,8 +603,16 @@ class UltraAutopilot : AccessibilityService() {
     private enum class Stage { Waiting, Searched, Opened }
 
     /** [episode]: season and episode number, to play one episode of a show. */
-    private class Pending(val title: String, val deadline: Long, val episode: Pair<Int, Int>? = null) {
-        var stage = Stage.Waiting
+    private class Pending(val title: String, var deadline: Long, val episode: Pair<Int, Int>? = null) {
+        @Volatile var stage = Stage.Waiting
+        /** VOD Ultra has been on screen for it (see [relaunchIfDied]). */
+        @Volatile var ultraSeen = false
+        /** Since when Ember's been back in front, or 0. */
+        var backSince = 0L
+        /** Opened again once already. */
+        var relaunched = false
+        /** The person pressed BACK: they're leaving, don't reopen it. */
+        @Volatile var backPressed = false
         var searchedAt = 0L
         var scrolls = 0
         /** The season list's last scroll: down (true) or up. */
@@ -566,6 +629,10 @@ class UltraAutopilot : AccessibilityService() {
     companion object {
         private const val TAG = "Ember"
         private const val MAX_SCROLLS = 40
+        /** Ember back in front this long, after VOD Ultra: it died. */
+        private const val GONE_MS = 1_500L
+        /** Time for the second go, from the relaunch. */
+        private const val RELAUNCH_MS = 60_000L
         /**
          * Between steps while scrolling to an episode: time for a scroll to
          * settle before the next look (it was 1 s a step: Yu-Gi-Oh! S1 E15
