@@ -43,6 +43,11 @@ import app.ember.tv.data.Api
 import app.ember.tv.data.Session
 import app.ember.tv.ui.components.ButtonKind
 import app.ember.tv.ui.components.EmberButton
+import app.ember.tv.ui.components.EmberDialog
+import app.ember.tv.ui.components.EmberSurface
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import app.ember.tv.ui.components.EmberTextField
 import app.ember.tv.ui.components.Icon
 import app.ember.tv.ui.components.Icons
@@ -294,6 +299,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                     style = EmberType.bodySm, color = Ember.outline,
                 )
             } else {
+                PlaybackSetting(api)
                 PlayOnTvSetting()
                 UltraAutopilotSetting()
                 EmberButton("Sign out", session::clear, icon = Icons.SIGN_OUT, kind = ButtonKind.Danger)
@@ -465,6 +471,133 @@ private fun UltraAutopilotSetting() {
  * Live TV reminders (launch/LiveReminders.kt): what they are, and a button
  * that shows one now, to see what it looks like (and to test it).
  */
+/**
+ * Playback: the audio track and subtitles a title should start with, saved to
+ * the account -- the same preference the website's Settings → Playback edits,
+ * so a title sent from the site starts that way and so does one played here.
+ *
+ * Heat VOD's own menu words languages in English ("Spanish AI"), and its
+ * Track tab lists them as codes, so the tuner matches on either; what is
+ * saved is the two-letter code.
+ */
+@Composable
+private fun PlaybackSetting(api: Api) {
+    val scope = rememberCoroutineScope()
+    var audio by remember { mutableStateOf<String?>(null) }
+    var subtitle by remember { mutableStateOf("") }
+    // Which menu is open: "audio", "subtitle" or null.
+    var picking by remember { mutableStateOf<String?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { api.me() }.getOrNull()?.let { me ->
+            audio = me.prefAudio
+            subtitle = me.prefSubtitle
+        }
+    }
+
+    fun save(a: String, s: String) {
+        if (audio == a && subtitle == s) return
+        audio = a
+        subtitle = s
+        scope.launch {
+            said = runCatching { api.savePlaybackPrefs(a, s) }.fold(
+                onSuccess = {
+                    if (a.isEmpty() && s.isEmpty()) "Saved: titles start however Heat VOD opens them."
+                    else "Saved. Play on TV starts new titles this way."
+                },
+                onFailure = { "Couldn't save that: " + (it.message ?: "try again") },
+            )
+        }
+    }
+
+    val audioNow = audio
+    Column(
+        Modifier.fillMaxWidth().background(Ember.surfaceContainer.copy(alpha = 0.7f), Rounded).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Playback · " + listOfNotNull(
+                audioNow?.takeIf { it.isNotEmpty() }?.let { "audio " + languageName(it) },
+                subtitle.takeIf { it.isNotEmpty() }?.let { "subtitles " + languageName(it) },
+            ).ifEmpty { listOf("Heat VOD's own choice") }.joinToString(", "),
+            style = EmberType.titleMd, color = Ember.onSurface,
+        )
+        Text(
+            "Which audio track and subtitles Play on TV should start a title with, here and from the website. " +
+                "A title that doesn't offer your language plays as it would have.",
+            style = EmberType.bodySm, color = Ember.onSurfaceVariant,
+        )
+        if (audioNow == null) {
+            Text("Loading…", style = EmberType.bodySm, color = Ember.outline)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EmberButton("Audio: " + languageLabel(audioNow, "No preference"), { picking = "audio" })
+                EmberButton("Subtitles: " + languageLabel(subtitle, "Off"), { picking = "subtitle" })
+            }
+        }
+        said?.let { Text(it, style = EmberType.bodySm, color = Ember.outline) }
+    }
+
+    when (picking) {
+        "audio" -> LanguagePicker("Audio track", audioNow.orEmpty(), "No preference") { code ->
+            save(code, subtitle)
+            picking = null
+        }.also { }
+        "subtitle" -> LanguagePicker("Subtitles", subtitle, "Off") { code ->
+            save(audioNow.orEmpty(), code)
+            picking = null
+        }
+        else -> Unit
+    }
+}
+
+/** Codes offered, in Heat VOD's own order of usefulness; it writes them in
+ *  English on screen, and names them by code in its Track tab. */
+private val playbackLanguages = listOf(
+    "en", "es", "fr", "de", "it", "pt", "nl", "sv", "da", "no", "fi", "pl",
+    "ru", "uk", "tr", "ar", "he", "hi", "ta", "te", "ml", "kn", "bn", "ur",
+    "fa", "th", "vi", "id", "ms", "tl", "ja", "ko", "zh", "el", "cs", "sk",
+    "hu", "ro", "bg", "hr", "sr", "sl", "ca",
+)
+
+private fun languageName(code: String): String =
+    java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH)
+        .ifEmpty { code.uppercase() }
+
+private fun languageLabel(code: String, none: String): String =
+    if (code.isEmpty()) none else languageName(code)
+
+/** A list of languages to pick from; the first entry clears the preference. */
+@Composable
+private fun LanguagePicker(title: String, current: String, none: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(true) }
+    val first = remember { FocusRequester() }
+    if (!open) return
+    EmberDialog(title, onDismiss = { open = false }) {
+        LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val options = listOf("" to none) + playbackLanguages.map { it to languageName(it) }
+            items(options) { (code, label) ->
+                EmberSurface(
+                    onClick = { open = false; onPick(code) },
+                    modifier = (if (code == current) Modifier.focusRequester(first) else Modifier).fillMaxWidth(),
+                    scale = 1.02f,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (code == current) Icon(Icons.CHECK) else Box(Modifier.size(24.dp))
+                        Text(label, style = EmberType.bodyMd, color = Ember.onSurface)
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
 @Composable
 private fun RemindersSetting(api: Api, signedIn: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current

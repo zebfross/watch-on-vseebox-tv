@@ -48,6 +48,7 @@ class UltraAutopilot : AccessibilityService() {
     private val workThread = android.os.HandlerThread("autopilot").apply { start() }
     private val work = Handler(workThread.looper)
     private val tick = Runnable { step() }
+    private val pickTick = Runnable { pickStep() }
 
     override fun onServiceConnected() {
         instance = this
@@ -70,6 +71,11 @@ class UltraAutopilot : AccessibilityService() {
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 event.className?.toString()?.endsWith(".MainActivity") == true
             ) onHeatVodHome?.invoke()
+            // Putting the player on a chosen server/subtitle (HeatVodTuner).
+            if (pick != null) {
+                work.removeCallbacks(pickTick)
+                work.postDelayed(pickTick, 400)
+            }
             return
         }
         if (event?.packageName?.toString() in LiveTuner.TUNABLE) {
@@ -117,6 +123,11 @@ class UltraAutopilot : AccessibilityService() {
 
     /** The Live app has been on screen during this tune (see [tuneStep]). */
     private var tuneSeen = false
+
+    internal fun kickPick() {
+        work.removeCallbacks(pickTick)
+        work.postDelayed(pickTick, 1_500)
+    }
 
     internal fun kickTune() {
         tuneSeen = false
@@ -314,6 +325,30 @@ class UltraAutopilot : AccessibilityService() {
                 if (result != LiveTuner.Result.Tuned) LiveTuner.fallback(this, t)
             }
             Log.i(TAG, "live autopilot: ${t.number} ${t.name}: $result")
+        }
+    }
+
+    /** One move towards the server/subtitle in [pick] (see [HeatVodTuner]). */
+    private fun pickStep() {
+        val p = pick ?: return
+        // Heat VOD's player sends few events once it's settled, and the menu
+        // hides itself, so keep looking rather than waiting to be told.
+        work.removeCallbacks(pickTick)
+        work.postDelayed(pickTick, 600)
+        val root = rootInActiveWindow
+        val onScreen = root?.packageName?.toString()
+        // They left Heat VOD while we were at it: leave them alone.
+        if (onScreen != null && onScreen != HeatVodTuner.HEAT_VOD && onScreen != packageName) {
+            pick = null
+            work.removeCallbacks(pickTick)
+            Log.i(TAG, "heatvod autopilot: left for $onScreen, stopped")
+            return
+        }
+        val result = HeatVodTuner.step(this, root, p)
+        if (result != null) {
+            pick = null
+            work.removeCallbacks(pickTick)
+            Log.i(TAG, "heatvod autopilot: servers=${p.servers} subtitle=${p.subtitle}: $result")
         }
     }
 
@@ -675,6 +710,7 @@ class UltraAutopilot : AccessibilityService() {
         @Volatile private var pending: Pending? = null
         @Volatile private var instance: UltraAutopilot? = null
         @Volatile private var tune: LiveTuner.Tune? = null
+        @Volatile private var pick: HeatVodTuner.Pick? = null
 
         /**
          * Tune Heat Live to channel [number] ([name], as in our guide) once
@@ -686,6 +722,31 @@ class UltraAutopilot : AccessibilityService() {
             tune = LiveTuner.Tune(number, name, SystemClock.elapsedRealtime() + LiveTuner.TIMEOUT_MS, pkg)
             service.kickTune()
             return true
+        }
+
+        /**
+         * Put the Heat VOD player on [server] (Heat VOD's own number), on
+         * the [audio] track, and turn on the [subtitle] language, once
+         * it's playing. False when the
+         * autopilot isn't running or the box is too old, so the caller can
+         * carry on without it: the title still plays, on Heat VOD's own
+         * choice of server.
+         */
+        fun requestPick(servers: List<Int>, audio: String?, subtitle: String?): Boolean {
+            if (servers.isEmpty() && subtitle == null && audio == null) return false
+            if (!HeatVodTuner.supported()) return false
+            val service = instance ?: return false
+            pick = HeatVodTuner.Pick(
+                servers, audio, subtitle,
+                SystemClock.elapsedRealtime() + HeatVodTuner.TIMEOUT_MS,
+            )
+            service.kickPick()
+            return true
+        }
+
+        /** Nothing more to put right (they left, or it's playing). */
+        fun clearPick() {
+            pick = null
         }
 
         /** How long a reminder card stays on screen. */

@@ -148,7 +148,11 @@ class PlayListenerService : Service() {
             return
         }
         Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
-        watch(this, title, target, episode, ultraEpisode, via = "phone")?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+        watch(this, title, target, episode, ultraEpisode, via = "phone",
+              servers = p.servers.ifEmpty { listOfNotNull(p.server) },
+              audio = p.audio,
+              subtitle = p.subtitle)
+            ?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
 
     private fun goForeground() {

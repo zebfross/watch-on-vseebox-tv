@@ -68,8 +68,13 @@ fun watch(
     ultraEpisode: Pair<Int, Int>? = null,
     /** "tv", or "phone" for Play on TV: for the usage counts (data/Telemetry.kt). */
     via: String = "tv",
+    /** Heat VOD only: the server numbers (best first), the audio track and
+     *  the subtitle chosen on the website. */
+    servers: List<Int> = emptyList(),
+    audio: String? = null,
+    subtitle: String? = null,
 ): String? {
-    val message = openIn(context, card, app, episode, ultraEpisode)
+    val message = openIn(context, card, app, episode, ultraEpisode, servers, audio, subtitle)
     if (message?.contains("isn't installed") != true) {
         Telemetry.watched(
             context,
@@ -89,9 +94,12 @@ private fun openIn(
     app: WatchApp,
     episode: EpisodeLaunch?,
     ultraEpisode: Pair<Int, Int>?,
+    servers: List<Int> = emptyList(),
+    audio: String? = null,
+    subtitle: String? = null,
 ): String? = when (app) {
     WatchApp.HeatVod ->
-        if (WatchLauncher.openInHeatVod(context, card, episode)) null
+        if (WatchLauncher.openInHeatVod(context, card, episode, servers, audio, subtitle)) null
         else "Heat VOD isn't installed on this box."
     WatchApp.VodUltra -> {
         // With the autopilot on, it searches and presses Play in VOD Ultra.

@@ -92,7 +92,16 @@ data class Me(
     @SerialName("display_name") val displayName: String? = null,
     /** The filters Home starts from ("lang=en"), saved on the website; "" for none. */
     @SerialName("default_filters") val defaultFilters: String = "",
+    /** Audio track language Play on TV should start with ("de"); "" for the
+     *  player's own choice. Set here or on the website's Settings → Playback. */
+    @SerialName("pref_audio") val prefAudio: String = "",
+    /** Subtitle language Play on TV should turn on; "" for none. */
+    @SerialName("pref_subtitle") val prefSubtitle: String = "",
 )
+
+/** What PUT /api/me/playback answers: the preferences as saved (normalised). */
+@Serializable
+data class PlaybackPrefs(val audio: String = "", val subtitle: String = "")
 
 @Serializable
 data class NewKeyResponse(val token: String)
@@ -151,6 +160,16 @@ data class PlayRequest(
     val season: Int? = null,
     val episode: Int? = null,
     val channel: LiveChannel? = null,
+    /** Heat VOD's own server number to switch to, chosen on the website. */
+    val server: Int? = null,
+    /** That server and the ones behind it, best first: which servers a title
+     *  has varies by moment and by box, so take the first one on offer. */
+    val servers: List<Int> = emptyList(),
+    /** Subtitle language code to turn on ("es"), chosen on the website. */
+    val subtitle: String? = null,
+    /** Audio track language code to switch to ("de"), from the person's
+     *  playback preference: Heat VOD opens on its own choice otherwise. */
+    val audio: String? = null,
 )
 
 @Serializable

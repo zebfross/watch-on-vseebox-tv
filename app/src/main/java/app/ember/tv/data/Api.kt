@@ -147,6 +147,12 @@ class Api(
     suspend fun me(): Me? = get<Me?>("/api/me")
 
     /** The site's settings Ember shows (the Support page). */
+    /** Saves the preferred audio track and subtitle language (Settings →
+     *  Playback); Play on TV applies them server-side. */
+    suspend fun savePlaybackPrefs(audio: String, subtitle: String): PlaybackPrefs =
+        send("PUT", "/api/me/playback",
+            buildJsonObject { put("audio", audio); put("subtitle", subtitle) }.toString())
+
     suspend fun meta(): SiteMeta = get("/api/meta")
 
     /** The newest Ember on the site, or null before the first release (404). */

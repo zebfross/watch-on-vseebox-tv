@@ -75,7 +75,17 @@ object WatchLauncher {
      * Returns false if Heat VOD isn't installed. The work happens in
      * [HeatVodLaunchActivity]; see there for why.
      */
-    fun openInHeatVod(context: Context, card: Card, episode: EpisodeLaunch? = null): Boolean {
+    fun openInHeatVod(
+        context: Context,
+        card: Card,
+        episode: EpisodeLaunch? = null,
+        /** Heat VOD's own server numbers, best first, plus an audio track
+         *  and a subtitle language code, to select once the player is up
+         *  (see [HeatVodTuner]). */
+        servers: List<Int> = emptyList(),
+        audio: String? = null,
+        subtitle: String? = null,
+    ): Boolean {
         if (!isInstalled(context, HEAT_VOD)) return false
         val intent = Intent(context, HeatVodLaunchActivity::class.java)
             // Also from the Play on TV service, which has no task of its own.
@@ -84,6 +94,9 @@ object WatchLauncher {
             .putExtra(HeatVodLaunchActivity.EXTRA_TITLE, card.title)
             .putExtra(HeatVodLaunchActivity.EXTRA_SHOW, card.isShow)
             .putExtra(HeatVodLaunchActivity.EXTRA_YEAR, card.year ?: 0)
+            .putExtra(HeatVodLaunchActivity.EXTRA_SERVERS, servers.toIntArray())
+            .putExtra(HeatVodLaunchActivity.EXTRA_AUDIO, audio)
+            .putExtra(HeatVodLaunchActivity.EXTRA_SUBTITLE, subtitle)
         if (episode != null) {
             intent.putExtra(HeatVodLaunchActivity.EXTRA_SEASON, episode.season)
                 .putExtra(HeatVodLaunchActivity.EXTRA_EPISODE, episode.episode)

@@ -32,6 +32,11 @@ import app.ember.tv.ui.theme.EmberTheme
  */
 class HeatVodLaunchActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
+    private var servers: List<Int> = emptyList()
+    private var subtitle: String? = null
+    /** The audio track to switch to ("de"), when the site sent one. */
+    private var audio: String? = null
+    private var playing = false
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +62,13 @@ class HeatVodLaunchActivity : ComponentActivity() {
             show -> detail
             else -> WatchLauncher.heatVodPlayer(id, title, year)
         }
+        // A chosen server, audio track and subtitle, put right once the
+        // player is up (HeatVodTuner). Only worth it when a player is what
+        // opens: a show without an episode lands on its title page instead.
+        servers = intent.getIntArrayExtra(EXTRA_SERVERS)?.toList().orEmpty()
+        subtitle = intent.getStringExtra(EXTRA_SUBTITLE)
+        audio = intent.getStringExtra(EXTRA_AUDIO)
+        playing = first !== detail
         val inFront = UltraAutopilot.heatVodInFront()
         // Without Usage access, ask for it first, unless they've said Not now
         // before (then never again) or pressed Allow in the last day (see
@@ -154,7 +166,12 @@ class HeatVodLaunchActivity : ComponentActivity() {
         handler.removeCallbacksAndMessages(null)
         try {
             startActivity(first)
+            if (playing && (servers.isNotEmpty() || subtitle != null || audio != null)) {
+                val asked = UltraAutopilot.requestPick(servers, audio, subtitle)
+                Log.i(TAG, "servers=$servers audio=$audio subtitle=$subtitle: autopilot ${if (asked) "asked" else "not available"}")
+            }
         } catch (e: Exception) {
+            UltraAutopilot.clearPick()
             Log.w(TAG, "Heat VOD refused ${first.component?.shortClassName}; trying its title page", e)
             try {
                 startActivity(detail)
@@ -182,6 +199,12 @@ class HeatVodLaunchActivity : ComponentActivity() {
         const val EXTRA_EP_INDEX = "ep_index"
         const val EXTRA_EP_IDS = "ep_ids"
         const val EXTRA_EP_TITLES = "ep_titles"
+        /** Heat VOD's own server numbers, best first, as its menu writes
+         *  them; empty = leave Heat VOD's own choice. */
+        const val EXTRA_SERVERS = "servers"
+        /** Subtitle language code to turn on ("es"), or "off"; null = leave it. */
+        const val EXTRA_SUBTITLE = "subtitle"
+        const val EXTRA_AUDIO = "audio"
         /** After Heat VOD's home screen appears: let it settle. */
         private const val READY_DELAY_MS = 400L
         /** Watching for it, the longest we wait (within Android's ~10 s). */
