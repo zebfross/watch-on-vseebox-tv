@@ -55,6 +55,7 @@ import app.ember.tv.data.Card
 import app.ember.tv.data.Season
 import app.ember.tv.data.Watched
 import app.ember.tv.data.WatchedEpisodes
+import app.ember.tv.data.playServers
 import app.ember.tv.data.Services
 import app.ember.tv.data.TitleDetail
 import app.ember.tv.data.WatchList
@@ -112,6 +113,11 @@ fun TitlePage(
     // VOD Ultra episodes are played by the autopilot, when it's on.
     val ultraEpisodes = remember(card.key) { UltraAutopilot.isEnabled(context) }
     var lists by remember { mutableStateOf<List<WatchList>>(emptyList()) }
+    // Their playback preferences (Settings → Playback, here or on the site):
+    // what to start a title on, for plays started from this screen -- the site's
+    // Play on TV sends the same things with the request.
+    var prefAudio by remember { mutableStateOf("") }
+    var prefSubtitle by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var seasonIndex by remember(card.key) { mutableStateOf(0) }
     // Episodes started before (data/WatchedEpisodes.kt): marked, and the
@@ -135,6 +141,27 @@ fun TitlePage(
         launch { runCatching { api.detail(card) }.onSuccess { detail = it } }
         if (card.isShow) launch { runCatching { api.episodes(card) }.onSuccess { seasons = it } }
     }
+    LaunchedEffect(card.key, signedIn) {
+        val me = if (signedIn) runCatching { api.me() }.getOrNull() else null
+        prefAudio = me?.prefAudio.orEmpty()
+        prefSubtitle = me?.prefSubtitle.orEmpty()
+    }
+
+    /**
+     * Start [card] the way the site's Play on TV would: on the best server we
+     * measured for it, with their language, and their subtitles. Everything
+     * after this point (the tuner, its stages, the launch plumbing) already
+     * takes these; the TV's own pages simply never passed them.
+     */
+    fun start(app: WatchApp, launch: EpisodeLaunch? = null, ultra: Pair<Int, Int>? = null): String? =
+        watch(
+            context, card, app,
+            episode = launch,
+            ultraEpisode = ultra,
+            servers = playServers(detail, card, prefAudio),
+            audio = prefAudio.ifEmpty { null },
+            subtitle = prefSubtitle.ifEmpty { null },
+        )
     LaunchedEffect(card.key, signedIn) {
         if (card.isShow) {
             watched = WatchedEpisodes.load(context, api, card, signedIn)
@@ -239,7 +266,7 @@ fun TitlePage(
                                     EmberButton(
                                         // "Watch on" only when there's one: two long buttons and Save don't fit.
                                         label = (if (apps.size == 1) "Watch on " else "") + app.label + (quality?.let { " · $it" } ?: ""),
-                                        onClick = { say(watch(context, card, app)) },
+                                        onClick = { say(start(app)) },
                                         modifier = (if (i == 0) Modifier.focusRequester(firstButton) else Modifier).then(endOfPage),
                                         icon = if (i == 0) Icons.PLAY else Icons.OPEN,
                                         kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,
@@ -330,10 +357,10 @@ fun TitlePage(
                                     watched = watched + ((season.number to e.episode) to System.currentTimeMillis())
                                     say(
                                         when {
-                                            launch != null -> watch(context, card, WatchApp.HeatVod, launch)
-                                            ultra -> watch(context, card, WatchApp.VodUltra, ultraEpisode = season.number to e.episode)
-                                            heatHasSeason -> watch(context, card, WatchApp.HeatVod)
-                                            else -> watch(context, card, apps.firstOrNull() ?: WatchApp.HeatVod)
+                                            launch != null -> start(WatchApp.HeatVod, launch)
+                                            ultra -> start(WatchApp.VodUltra, ultra = season.number to e.episode)
+                                            heatHasSeason -> start(WatchApp.HeatVod)
+                                            else -> start(apps.firstOrNull() ?: WatchApp.HeatVod)
                                         },
                                     )
                                 },

@@ -45,6 +45,41 @@ data class TitlesResponse(val titles: List<Card>)
 @Serializable
 data class AppAvailability(val key: String, val name: String, val quality: String? = null)
 
+/**
+ * One play server Heat VOD offers for a title, as the site measured it
+ * (shared/title.gleam `server_to_json`). [number] is Heat VOD's own, the one its
+ * menu writes ("Server 60"); the rest is what was measured about it.
+ */
+@Serializable
+data class Server(
+    @SerialName("s") val number: Int,
+    /** Best rung of its ladder, "1920x1080"; null when it declares none. */
+    @SerialName("r") val resolution: String? = null,
+    @SerialName("b") val bitrate: Long? = null,
+    /** "master" adapts between rungs; "flat" is one rate. */
+    @SerialName("a") val adaptive: String = "flat",
+    /** Audio language codes, comma-separated ("en,de"). */
+    @SerialName("l") val audio: String = "",
+) {
+    val adapts: Boolean get() = adaptive == "master"
+    val audioLangs: List<String> get() = if (audio.isBlank()) emptyList() else audio.split(",")
+}
+
+/**
+ * The servers to try, best first -- what the site would send with Play on TV,
+ * for titles started from this TV's own pages. The ones that declare
+ * [prefAudio] come first, but only when the title isn't already in that
+ * language: an English film plays in English on any server, so sorting there
+ * would just put a 480p server above a 4K one.
+ */
+fun playServers(detail: TitleDetail?, card: Card, prefAudio: String): List<Int> {
+    val servers = detail?.servers.orEmpty()
+    if (servers.isEmpty()) return emptyList()
+    if (prefAudio.isBlank() || card.lang == prefAudio) return servers.map { it.number }
+    val (speaks, rest) = servers.partition { prefAudio in it.audioLangs }
+    return (speaks + rest).map { it.number }
+}
+
 @Serializable
 data class TitleDetail(
     val card: Card,
@@ -58,6 +93,8 @@ data class TitleDetail(
     val networks: List<String> = emptyList(),
     /** Its trailer's YouTube video id. */
     val trailer: String? = null,
+    /** The play servers we measured, best first (empty: never measured). */
+    val servers: List<Server> = emptyList(),
 )
 
 @Serializable
