@@ -2,6 +2,7 @@ package app.ember.tv.launch
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Build
+import android.util.Log
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -82,6 +83,8 @@ object HeatVodTuner {
     /** Whether this box can drive the menu (Android 13+: the DPAD actions). */
     fun supported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+    private const val TAG = "EmberTuner"
+
     /** One move; null to carry on, or how it ended. */
     fun step(service: AccessibilityService, root: AccessibilityNodeInfo?, p: Pick): Result? {
         val now = SystemClock.elapsedRealtime()
@@ -138,11 +141,19 @@ object HeatVodTuner {
             rows.firstOrNull { wants(it.text, p) }
         }
         if (match != null) {
+            // Logged: which of the three stages actually landed, so "did it
+            // pick my server / my audio / my subtitles" is answerable from
+            // logcat rather than by watching the screen.
+            Log.i(TAG, "picked ${p.stage}: \"${match.text}\"")
             click(match)
             p.lastActionAt = now
             p.scrolls = 0
             p.stage = after(p)
-            return if (p.stage == Stage.Done) Result.Done else null
+            if (p.stage == Stage.Done) {
+                Log.i(TAG, "done: server, audio and subtitle set")
+                return Result.Done
+            }
+            return null
         }
         // Only part of a long server list is rendered: wind it on and look again.
         val list = node(root, "submenu_gh")
