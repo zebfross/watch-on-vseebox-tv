@@ -133,19 +133,61 @@ class HeatVodLaunchActivity : ComponentActivity() {
             }
             handler.postDelayed(poll, POLL_MS)
             val maxWait = if (PlayListenerService.canOpenFromBackground(this)) USAGE_MAX_WAIT_MS else WATCHED_MAX_WAIT_MS
-            handler.postDelayed({
-                Log.w(TAG, "Never saw Heat VOD's home screen: opening the title anyway")
-                open(first, detail, title)
-            }, maxWait)
+            handler.postDelayed({ openWhenReady(first, detail, title, since) }, maxWait)
         } else if (inFront == null) {
-            handler.postDelayed({ open(first, detail, title) }, WatchLauncher.SPLASH_WAIT_MS)
+            handler.postDelayed({ openWhenReady(first, detail, title, System.currentTimeMillis() - 1_000) }, WatchLauncher.SPLASH_WAIT_MS)
         } else {
             // As soon as Heat VOD's home screen shows; or, if we never see
             // it, while Android still lets us (about 10 s from our start).
             UltraAutopilot.onHeatVodHome = { handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS) }
-            handler.postDelayed({ open(first, detail, title) }, WATCHED_MAX_WAIT_MS)
+            handler.postDelayed({ openWhenReady(first, detail, title, System.currentTimeMillis() - 1_000) }, WATCHED_MAX_WAIT_MS)
         }
     }
+
+    /**
+     * Heat VOD's splash runs its own startup, which reaches its backend and can
+     * take 45 s and more on a cold box ("Iterative Transmission"). Opening the
+     * player while it is still on that splash is what made Heat VOD error out,
+     * so at the deadline: open if it has moved on, wait for it if it hasn't,
+     * and say so rather than poking a half-started app if it never does.
+     */
+    private fun openWhenReady(first: android.content.Intent, detail: android.content.Intent, title: String, since: Long) {
+        if (!stillSplashing(since)) {
+            Log.w(TAG, "Heat VOD never showed its home screen: opening the title anyway")
+            return open(first, detail, title)
+        }
+        Log.w(TAG, "Heat VOD is still on its splash: waiting for it")
+        val started = System.currentTimeMillis()
+        val poll = object : Runnable {
+            override fun run() {
+                val ready = if (HeatVodReady.hasAccess(this@HeatVodLaunchActivity)) {
+                    HeatVodReady.homeShownSince(this@HeatVodLaunchActivity, since)
+                } else {
+                    !stillSplashing(since)
+                }
+                if (ready) {
+                    Log.i(TAG, "Heat VOD left its splash: opening the title")
+                    handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS)
+                } else if (System.currentTimeMillis() - started > SPLASH_GRACE_MS) {
+                    Log.w(TAG, "Heat VOD never left its splash: not opening the player")
+                    android.widget.Toast.makeText(
+                        this@HeatVodLaunchActivity,
+                        "Heat VOD is taking a long time to start. Try again in a moment.",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    finish()
+                } else {
+                    handler.postDelayed(this, POLL_MS)
+                }
+            }
+        }
+        handler.postDelayed(poll, POLL_MS)
+    }
+
+    /** Whether Heat VOD is on its splash, by whichever way this box can see. */
+    private fun stillSplashing(since: Long): Boolean =
+        if (HeatVodReady.hasAccess(this)) HeatVodReady.stillSplashing(this, since)
+        else UltraAutopilot.heatVodSplashing()
 
     private var opened = false
 
@@ -212,6 +254,8 @@ class HeatVodLaunchActivity : ComponentActivity() {
         /** With Usage access: how often we look, and the longest we wait. */
         private const val POLL_MS = 250L
         private const val USAGE_MAX_WAIT_MS = 45_000L
+        /** How much longer we'll wait, once it's clear the splash is up. */
+        private const val SPLASH_GRACE_MS = 60_000L
         private const val TAG = "Ember"
     }
 }

@@ -43,6 +43,39 @@ object HeatVodReady {
         }
     }
 
+    private const val SPLASH = "com.chuangkevideo.SplashActivity"
+
+    /**
+     * The last Heat VOD activity to come to the front since [sinceMs]: its
+     * splash, its home screen, or null when it hasn't shown anything.
+     */
+    fun lastActivitySince(context: Context, sinceMs: Long): String? {
+        if (Build.VERSION.SDK_INT < 22) return null
+        val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val events = runCatching {
+            usage.queryEvents(sinceMs, System.currentTimeMillis() + 1_000)
+        }.getOrNull() ?: return null
+        val e = UsageEvents.Event()
+        var last: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            // MOVE_TO_FOREGROUND, called ACTIVITY_RESUMED from Android 10.
+            @Suppress("DEPRECATION")
+            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND &&
+                e.packageName == WatchLauncher.HEAT_VOD
+            ) last = e.className
+        }
+        return last
+    }
+
+    /**
+     * Heat VOD started but is still on its splash. Its startup reaches its
+     * backend, so on a cold box it can sit there for 45 s and more; opening a
+     * title before it finishes is what makes its player error out.
+     */
+    fun stillSplashing(context: Context, sinceMs: Long): Boolean =
+        lastActivitySince(context, sinceMs) == SPLASH
+
     /** Whether Heat VOD's home screen came on screen since [sinceMs]. */
     fun homeShownSince(context: Context, sinceMs: Long): Boolean {
         if (Build.VERSION.SDK_INT < 22) return false

@@ -776,6 +776,22 @@ class UltraAutopilot : AccessibilityService() {
             return pkg == WatchLauncher.HEAT_VOD
         }
 
+        /**
+         * Heat VOD's activity on screen ("…/com.chuangkevideo.SplashActivity"),
+         * or null when Heat VOD isn't the window in front (or the service isn't
+         * running). The fallback for when there's no Usage access.
+         */
+        fun heatVodTopClass(): String? {
+            val service = instance ?: return null
+            val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return null
+            if (root.packageName?.toString() != WatchLauncher.HEAT_VOD) return null
+            return root.className?.toString()
+        }
+
+        /** Heat VOD is up but still on its splash. */
+        fun heatVodSplashing(): Boolean =
+            heatVodTopClass()?.endsWith("SplashActivity") == true
+
         /** Whether the person has turned the autopilot on in Accessibility settings. */
         fun isEnabled(context: Context): Boolean {
             val me = ComponentName(context, UltraAutopilot::class.java).flattenToString()
