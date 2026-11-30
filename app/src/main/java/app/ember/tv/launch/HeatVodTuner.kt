@@ -35,7 +35,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  *
  * The order matters: switching the server reloads the stream and resets the
  * tracks, so the server goes first (its list is also the slow one, 30-45 s),
- * then the tracks on the stream that will actually play.
+ * then the subtitle, then the audio (many titles have only the default
+ * audio, so it is attempted last and given up on quickly).
  */
 object HeatVodTuner {
     const val HEAT_VOD = WatchLauncher.HEAT_VOD
@@ -71,7 +72,9 @@ object HeatVodTuner {
      * The server goes first: switching it reloads the stream, which resets
      * the tracks, so anything set before it is thrown away. Its list is also
      * the slow one (30-45 s); the tracks are set after it, on the stream
-     * that will actually play.
+     * that will actually play. Subtitles go before audio: subtitle lists
+     * arrive quickly, while many titles ship only the default audio track,
+     * so audio is attempted last and given up on quickly if it isn't there.
      */
     class Pick(
         val servers: List<Int>,
@@ -85,8 +88,8 @@ object HeatVodTuner {
     ) {
         internal var stage = when {
             servers.isNotEmpty() -> Stage.Server
-            audio != null -> Stage.Audio
             subtitle != null -> Stage.Subtitle
+            audio != null -> Stage.Audio
             else -> Stage.Done
         }
         internal var lastActionAt = 0L
@@ -157,11 +160,23 @@ object HeatVodTuner {
         // server that doesn't offer the track shouldn't hold the tuner up.
         if (p.stage != Stage.Server) {
             if (p.tracksAt == 0L) p.tracksAt = now
+            val rowsNow = all(root, "sub_menu_name")
+            // Audio: many titles ship only the default track, so the wanted
+            // code never appears as its own row. If the list has loaded and
+            // none of its rows match, give up now instead of waiting the cap.
+            if (p.stage == Stage.Audio && rowsNow.isNotEmpty() &&
+                rowsNow.none { wants(it.text, p) }) {
+                Log.i(TAG, "Audio not offered on this stream: moving on")
+                p.tracksAt = 0L
+                p.stage = Stage.Done
+                Log.i(TAG, "done: through every stage")
+                return Result.Done
+            }
             if (now - p.tracksAt >= TRACK_CAP_MS) {
                 Log.i(TAG, "${p.stage} not offered after ${TRACK_CAP_MS / 1000}s: moving on")
                 p.tracksAt = 0L
                 p.stage = when {
-                    p.stage == Stage.Audio && p.subtitle != null -> Stage.Subtitle
+                    p.stage == Stage.Subtitle && p.audio != null -> Stage.Audio
                     else -> Stage.Done
                 }
                 if (p.stage == Stage.Done) return Result.Done
@@ -245,8 +260,8 @@ object HeatVodTuner {
         // The server first: switching it reloads the stream, which resets
         // the tracks, so they are set after it.
         Stage.Server ->
-            if (p.audio != null) Stage.Audio else if (p.subtitle != null) Stage.Subtitle else Stage.Done
-        Stage.Audio -> if (p.subtitle != null) Stage.Subtitle else Stage.Done
+            if (p.subtitle != null) Stage.Subtitle else if (p.audio != null) Stage.Audio else Stage.Done
+        Stage.Subtitle -> if (p.audio != null) Stage.Audio else Stage.Done
         else -> Stage.Done
     }
 
