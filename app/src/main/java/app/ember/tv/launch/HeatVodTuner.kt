@@ -33,10 +33,9 @@ import android.view.accessibility.AccessibilityNodeInfo
  * title playing on whatever Heat VOD picked, which is what would have
  * happened without any of this.
  *
- * The order matters: the track and subtitle lists arrive in a moment or two,
- * while Heat VOD's server list can take 30-45 s to fill in, so the tracks go
- * first, then the server, then the tracks again (switching the server reloads
- * the stream, which resets them).
+ * The order matters: switching the server reloads the stream and resets the
+ * tracks, so the server goes first (its list is also the slow one, 30-45 s),
+ * then the tracks on the stream that will actually play.
  */
 object HeatVodTuner {
     const val HEAT_VOD = WatchLauncher.HEAT_VOD
@@ -69,10 +68,10 @@ object HeatVodTuner {
      * own wording ("Spanish AI"); null, or "off" for its "None" row, to
      * leave subtitles alone.
      *
-     * The tracks go first: their lists arrive in a second or two, while Heat
-     * VOD's server list can take ~30-45 s to fill in. Then the server, and
-     * only then the tracks again: switching the server reloads the stream,
-     * which resets them.
+     * The server goes first: switching it reloads the stream, which resets
+     * the tracks, so anything set before it is thrown away. Its list is also
+     * the slow one (30-45 s); the tracks are set after it, on the stream
+     * that will actually play.
      */
     class Pick(
         val servers: List<Int>,
@@ -85,15 +84,11 @@ object HeatVodTuner {
         val chosen: Boolean = false,
     ) {
         internal var stage = when {
+            servers.isNotEmpty() -> Stage.Server
             audio != null -> Stage.Audio
             subtitle != null -> Stage.Subtitle
-            servers.isNotEmpty() -> Stage.Server
             else -> Stage.Done
         }
-        /** The server has been switched (the tracks after it are the second pass). */
-        internal var serverDone = false
-        /** The subtitle was set in this pass (audio runs before it). */
-        internal var subtitleDone = false
         internal var lastActionAt = 0L
         internal var opens = 0
         internal var scrolls = 0
@@ -101,7 +96,7 @@ object HeatVodTuner {
         internal var playerAt = 0L
         /** When the Server tab first showed its list; 0 until then. */
         internal var serverAt = 0L
-        /** When the current pass's track list was first shown; 0 until then. */
+        /** When the current track stage's list was first shown; 0 until then. */
         internal var tracksAt = 0L
         /** Whether waiting for a chosen server has been logged. */
         internal var waitingLogged = false
@@ -158,23 +153,15 @@ object HeatVodTuner {
         }
         // From here the Server tab's list is on show and filling in.
         if (p.stage == Stage.Server && p.serverAt == 0L) p.serverAt = now
-        // The track lists can take a while to fill in too, but not forever:
-        // the server (the slow one, and the reason for this order) must still
-        // get its turn. After the server switch the lists are already up, so
-        // a shorter cap there; the first pass leaves the tracks as they are
-        // and moves on.
+        // A track list can take a while to fill in too, but not forever: a
+        // server that doesn't offer the track shouldn't hold the tuner up.
         if (p.stage != Stage.Server) {
             if (p.tracksAt == 0L) p.tracksAt = now
-            val cap = if (p.serverDone) REPICK_MS else TRACKS_PASS_MS
-            if (now - p.tracksAt >= cap) {
-                Log.i(TAG, "${p.stage} not offered after ${cap / 1000}s: moving on")
+            if (now - p.tracksAt >= TRACK_CAP_MS) {
+                Log.i(TAG, "${p.stage} not offered after ${TRACK_CAP_MS / 1000}s: moving on")
                 p.tracksAt = 0L
                 p.stage = when {
-                    // First pass: the server (the slow part) still gets its turn.
-                    !p.serverDone && p.servers.isNotEmpty() -> Stage.Server
-                    // After the switch: the audio may be gone but the subtitle
-                    // may still be there; try that before leaving both.
-                    p.serverDone && p.stage == Stage.Audio && p.subtitle != null -> Stage.Subtitle
+                    p.stage == Stage.Audio && p.subtitle != null -> Stage.Subtitle
                     else -> Stage.Done
                 }
                 if (p.stage == Stage.Done) return Result.Done
@@ -223,6 +210,7 @@ object HeatVodTuner {
             p.lastActionAt = now
             p.scrolls = 0
             p.stage = after(p)
+            p.tracksAt = 0L
             if (p.stage == Stage.Done) {
                 Log.i(TAG, "done: through every stage")
                 return Result.Done
@@ -254,32 +242,13 @@ object HeatVodTuner {
 
     /** What's left once the current stage is picked. */
     private fun after(p: Pick): Stage = when (p.stage) {
-        // Audio, then the subtitle, then the server (or Done when there's no
-        // server to switch to).
-        Stage.Audio -> if (p.subtitle != null && !p.subtitleDone) Stage.Subtitle else next(p)
-        Stage.Subtitle -> {
-            p.subtitleDone = true
-            next(p)
-        }
-        // Switching the server reloads the stream, which resets the tracks:
-        // put them back on the new one.
-        Stage.Server -> {
-            p.serverDone = true
-            p.subtitleDone = false
-            // The new stream's track lists: time them from their own start.
-            p.tracksAt = 0L
-            when {
-                p.audio != null -> Stage.Audio
-                p.subtitle != null -> Stage.Subtitle
-                else -> Stage.Done
-            }
-        }
-        Stage.Done -> Stage.Done
+        // The server first: switching it reloads the stream, which resets
+        // the tracks, so they are set after it.
+        Stage.Server ->
+            if (p.audio != null) Stage.Audio else if (p.subtitle != null) Stage.Subtitle else Stage.Done
+        Stage.Audio -> if (p.subtitle != null) Stage.Subtitle else Stage.Done
+        else -> Stage.Done
     }
-
-    /** The server, once per pass, then done. */
-    private fun next(p: Pick): Stage =
-        if (p.servers.isNotEmpty() && !p.serverDone) Stage.Server else Stage.Done
 
     /** Whether this row is the one wanted at the stage we're at. */
     private fun wants(text: CharSequence?, p: Pick): Boolean {
@@ -336,10 +305,12 @@ object HeatVodTuner {
      * at 30 s on 2026-11-29).
      */
     private const val CHOSEN_WAIT_MS = 45_000L
-    /** How long the first track pass may take before the server gets its turn. */
-    private const val TRACKS_PASS_MS = 30_000L
-    /** After the server switch, how long to put the tracks back on it. */
-    private const val REPICK_MS = 15_000L
+    /**
+     * A track or subtitle list gets this long after the server switch: its
+     * list is either up by then or that stream doesn't offer the track, and
+     * the title should be left playing.
+     */
+    private const val TRACK_CAP_MS = 20_000L
     /** It hides itself after a few seconds; each stage may need it back. */
     private const val MAX_OPENS = 20
     /** After the player appears: it is still starting the stream. */
