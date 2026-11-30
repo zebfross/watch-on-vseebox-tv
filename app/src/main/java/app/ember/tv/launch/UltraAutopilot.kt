@@ -49,12 +49,14 @@ class UltraAutopilot : AccessibilityService() {
     private val work = Handler(workThread.looper)
     private val tick = Runnable { step() }
     private val pickTick = Runnable { pickStep() }
+    private val trackTick = Runnable { trackStep() }
 
     override fun onServiceConnected() {
         instance = this
         heatVodClass = null
         heatVodClassAt = 0L
         heatVodWindow = -1
+        trackPick = null
         Log.i(TAG, "autopilot: connected")
         noteLifecycle(this, KEY_CONNECTED_AT)
     }
@@ -112,6 +114,7 @@ class UltraAutopilot : AccessibilityService() {
     override fun onDestroy() {
         hideTuning()
         removeReminder()
+        trackPick = null
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         work.removeCallbacksAndMessages(null)
@@ -363,6 +366,45 @@ class UltraAutopilot : AccessibilityService() {
         }
     }
 
+    /** The audio/subtitle to set once the VOD Ultra player is up. */
+    private fun startTrackTune(audio: String?, subtitle: String?) {
+        if (audio == null && subtitle == null) return
+        if (!VodUltraTuner.supported()) {
+            Log.i(TAG, "vod ultra autopilot: box too old to set tracks")
+            return
+        }
+        trackPick = VodUltraTuner.Pick(
+            audio, subtitle,
+            SystemClock.elapsedRealtime() + VodUltraTuner.TIMEOUT_MS,
+        )
+        work.removeCallbacks(trackTick)
+        work.postDelayed(trackTick, 1_500)
+    }
+
+    /** One move towards the audio track/subtitle in [trackPick] (see [VodUltraTuner]). */
+    private fun trackStep() {
+        val p = trackPick ?: return
+        // The player sends few events once it's settled, and its menu hides
+        // itself, so keep looking rather than waiting to be told.
+        work.removeCallbacks(trackTick)
+        work.postDelayed(trackTick, 600)
+        val root = rootInActiveWindow
+        val onScreen = root?.packageName?.toString()
+        // They left VOD Ultra while we were at it: leave them alone.
+        if (onScreen != null && onScreen != WatchLauncher.VOD_ULTRA && onScreen != packageName) {
+            trackPick = null
+            work.removeCallbacks(trackTick)
+            Log.i(TAG, "vod ultra autopilot: left for $onScreen, stopped the tracks")
+            return
+        }
+        val result = VodUltraTuner.step(this, root, p)
+        if (result != null) {
+            trackPick = null
+            work.removeCallbacks(trackTick)
+            Log.i(TAG, "vod ultra autopilot: audio=${p.audio} subtitle=${p.subtitle}: $result")
+        }
+    }
+
     // After Play: VOD Ultra may ask "Whether to restore the last playback
     // progress?" (DetailActivity: Confirm resumes, Cancel starts over). The
     // autopilot answers Confirm, as people want to carry on watching, if it
@@ -370,10 +412,13 @@ class UltraAutopilot : AccessibilityService() {
     private var resumeUntil = 0L
     private val resumeTick = Runnable { resumeStep() }
 
-    private fun watchForResume() {
+    private fun watchForResume(p: Pending) {
         resumeUntil = SystemClock.elapsedRealtime() + RESUME_WATCH_MS
         work.removeCallbacks(resumeTick)
         work.postDelayed(resumeTick, 500)
+        // While it starts (or while the resume question is up): wait for the
+        // player, then set the person's audio and subtitles.
+        startTrackTune(p.audio, p.subtitle)
     }
 
     private fun resumeStep() {
@@ -426,7 +471,7 @@ class UltraAutopilot : AccessibilityService() {
                 Log.i(TAG, "autopilot: playing \"${p.title}\" S${ep.first} E${ep.second}")
                 pending = null
                 work.removeCallbacks(tick)
-                watchForResume()
+                watchForResume(p)
             }
             return
         }
@@ -439,7 +484,7 @@ class UltraAutopilot : AccessibilityService() {
                 Log.i(TAG, "autopilot: playing \"${p.title}\"")
                 pending = null
                 work.removeCallbacks(tick)
-                watchForResume()
+                watchForResume(p)
                 return
             }
             // Another title's page: back towards Search.
@@ -658,8 +703,15 @@ class UltraAutopilot : AccessibilityService() {
 
     private enum class Stage { Waiting, Searched, Opened }
 
-    /** [episode]: season and episode number, to play one episode of a show. */
-    private class Pending(val title: String, var deadline: Long, val episode: Pair<Int, Int>? = null) {
+    /** [episode]: season and episode number, to play one episode of a show.
+     *  [audio] and [subtitle]: language codes to set once it's playing. */
+    private class Pending(
+        val title: String,
+        var deadline: Long,
+        val episode: Pair<Int, Int>? = null,
+        val audio: String? = null,
+        val subtitle: String? = null,
+    ) {
         @Volatile var stage = Stage.Waiting
         /** VOD Ultra has been on screen for it (see [relaunchIfDied]). */
         @Volatile var ultraSeen = false
@@ -730,6 +782,7 @@ class UltraAutopilot : AccessibilityService() {
         @Volatile private var instance: UltraAutopilot? = null
         @Volatile private var tune: LiveTuner.Tune? = null
         @Volatile private var pick: HeatVodTuner.Pick? = null
+        @Volatile private var trackPick: VodUltraTuner.Pick? = null
 
         /**
          * Tune Heat Live to channel [number] ([name], as in our guide) once
@@ -849,11 +902,19 @@ class UltraAutopilot : AccessibilityService() {
         }
 
         /** Play [title] in VOD Ultra once it's on screen (call, then open VOD
-         *  Ultra); with [episode] (season to episode), that episode of it. */
-        fun request(title: String, episode: Pair<Int, Int>? = null) {
+         *  Ultra); with [episode] (season to episode), that episode of it.
+         *  [audio] and [subtitle]: language codes to put the player on once
+         *  it's playing, as the site's playback preferences ask. */
+        fun request(
+            title: String,
+            episode: Pair<Int, Int>? = null,
+            audio: String? = null,
+            subtitle: String? = null,
+        ) {
             // An episode can mean scrolling through seasons: more time.
             val ms = if (episode != null) 90_000 else 60_000
-            pending = Pending(title, SystemClock.elapsedRealtime() + ms, episode)
+            trackPick = null
+            pending = Pending(title, SystemClock.elapsedRealtime() + ms, episode, audio, subtitle)
             instance?.kick()
         }
 

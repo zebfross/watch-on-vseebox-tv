@@ -476,9 +476,9 @@ private fun UltraAutopilotSetting() {
  * the account -- the same preference the website's Settings → Playback edits,
  * so a title sent from the site starts that way and so does one played here.
  *
- * Heat VOD's own menu words languages in English ("Spanish AI"), and its
- * Track tab lists them as codes, so the tuner matches on either; what is
- * saved is the two-letter code.
+ * Both players' menus list audio tracks as codes; Heat VOD's subtitle menu
+ * words them in English ("Spanish AI") and lists codes in its Track tab, so
+ * the tuners match on either; what is saved is the two-letter code.
  */
 @Composable
 private fun PlaybackSetting(api: Api) {
@@ -503,7 +503,7 @@ private fun PlaybackSetting(api: Api) {
         scope.launch {
             said = runCatching { api.savePlaybackPrefs(a, s) }.fold(
                 onSuccess = {
-                    if (a.isEmpty() && s.isEmpty()) "Saved: titles start however Heat VOD opens them."
+                    if (a.isEmpty() && s.isEmpty()) "Saved: titles start however the app opens them."
                     else "Saved. Play on TV starts new titles this way."
                 },
                 onFailure = { "Couldn't save that: " + (it.message ?: "try again") },
@@ -520,7 +520,7 @@ private fun PlaybackSetting(api: Api) {
             "Playback · " + listOfNotNull(
                 audioNow?.takeIf { it.isNotEmpty() }?.let { "audio " + languageName(it) },
                 subtitle.takeIf { it.isNotEmpty() }?.let { "subtitles " + languageName(it) },
-            ).ifEmpty { listOf("Heat VOD's own choice") }.joinToString(", "),
+            ).ifEmpty { listOf("the app's own choice") }.joinToString(", "),
             style = EmberType.titleMd, color = Ember.onSurface,
         )
         Text(

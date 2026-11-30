@@ -20,8 +20,8 @@ Kotlin + Compose for TV. Licensed under the GPL-3.0 (see `LICENSE`).
 - **One press to watch:** opens the title, episode or channel in the app that
   has it.
 - **Autopilot** (an accessibility service, optional): presses the buttons the
-  other apps need, such as VOD Ultra's search and Play, or Heat Live's channel
-  number.
+  other apps need, such as VOD Ultra's search, Play and its audio and subtitle
+  menus, or Heat Live's channel number.
 - **Play on TV:** pick something on the website on your phone and it starts on
   the TV.
 - **Live TV reminders:** games and shows you follow pop up a minute before they

@@ -205,7 +205,7 @@ data class PlayRequest(
     /** Subtitle language code to turn on ("es"), chosen on the website. */
     val subtitle: String? = null,
     /** Audio track language code to switch to ("de"), from the person's
-     *  playback preference: Heat VOD opens on its own choice otherwise. */
+     *  playback preference: either app opens on its own choice otherwise. */
     val audio: String? = null,
 )
 
