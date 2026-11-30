@@ -65,15 +65,18 @@ object HeatVodReady {
 
     /**
      * Where Heat VOD is in its start, from the newest evidence since
-     * [sinceMs]: its splash, a page past it, or unknown.
+     * [sinceMs], and—on its splash—what the splash last said it was doing
+     * ("Iterative Transmission"; null when the autopilot can't read it).
      */
-    fun stateSince(context: Context, sinceMs: Long): Start {
-        val look = UltraAutopilot.heatVodLook()
+    class Status(val start: Start, val splashText: String?)
+
+    fun statusSince(context: Context, sinceMs: Long): Status {
+        val look = UltraAutopilot.heatVodLook(readSplashText = true)
         val evidence = listOfNotNull(
             look.activity?.let { it to look.at }?.takeIf { it.second >= sinceMs },
             if (hasAccess(context)) lastActivityEventSince(context, sinceMs) else null,
         )
-        return stateOf(evidence.maxByOrNull { it.second }?.first)
+        return Status(stateOf(evidence.maxByOrNull { it.second }?.first), look.splashText)
     }
 
     /**

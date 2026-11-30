@@ -192,7 +192,9 @@ class UltraAutopilot : AccessibilityService() {
      */
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
-            lastBackAt = System.currentTimeMillis()
+            // Not our own BACK to a stuck Heat VOD start (abortHeatVod): that
+            // is the launcher restarting it, not the person leaving.
+            if (!aborting) lastBackAt = System.currentTimeMillis()
         }
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) pending?.backPressed = true
         val channel = reminderChannel
@@ -721,6 +723,8 @@ class UltraAutopilot : AccessibilityService() {
         @Volatile private var heatVodClassAt = 0L
         /** The window that event was for: a stale class from the last screen isn't the one in front. */
         @Volatile private var heatVodWindow = -1
+        /** Our own BACK, to abort a stuck splash ([abortHeatVod]); not the person's. */
+        @Volatile private var aborting = false
 
         @Volatile private var pending: Pending? = null
         @Volatile private var instance: UltraAutopilot? = null
@@ -747,13 +751,14 @@ class UltraAutopilot : AccessibilityService() {
          * carry on without it: the title still plays, on Heat VOD's own
          * choice of server.
          */
-        fun requestPick(servers: List<Int>, audio: String?, subtitle: String?): Boolean {
+        fun requestPick(servers: List<Int>, audio: String?, subtitle: String?, chosen: Boolean = false): Boolean {
             if (servers.isEmpty() && subtitle == null && audio == null) return false
             if (!HeatVodTuner.supported()) return false
             val service = instance ?: return false
             pick = HeatVodTuner.Pick(
                 servers, audio, subtitle,
                 SystemClock.elapsedRealtime() + HeatVodTuner.TIMEOUT_MS,
+                chosen,
             )
             service.kickPick()
             return true
@@ -786,22 +791,54 @@ class UltraAutopilot : AccessibilityService() {
             private set
 
         /**
-         * Heat VOD's window in front: [inFront], and its activity class with
-         * when its window event said so (both null until one arrives). The
-         * class comes from its window-state events: the root node's className
-         * is the view ("android.widget.FrameLayout"), not the activity, and a
-         * class cached for another window (a screen just replaced) isn't the
-         * one in front.
+         * Heat VOD's window in front: [inFront], its activity class with when
+         * its window event said so (both null until one arrives), and, on its
+         * splash, what the splash last said it was doing ("Iterative
+         * Transmission"), when the caller asked for it. The class comes from
+         * its window-state events: the root node's className is the view
+         * ("android.widget.FrameLayout"), not the activity, and a class cached
+         * for another window (a screen just replaced) isn't the one in front.
          */
-        class HeatVodLook(val inFront: Boolean, val activity: String?, val at: Long)
+        class HeatVodLook(
+            val inFront: Boolean,
+            val activity: String?,
+            val at: Long,
+            val splashText: String? = null,
+        )
 
-        fun heatVodLook(): HeatVodLook {
+        /** [readSplashText]: look up the splash's status line too (off the main thread). */
+        fun heatVodLook(readSplashText: Boolean = false): HeatVodLook {
             val service = instance ?: return HeatVodLook(false, null, 0L)
             val root = runCatching { service.rootInActiveWindow }.getOrNull()
                 ?: return HeatVodLook(false, null, 0L)
             if (root.packageName?.toString() != WatchLauncher.HEAT_VOD) return HeatVodLook(false, null, 0L)
             if (root.windowId != heatVodWindow) return HeatVodLook(true, null, 0L)
-            return HeatVodLook(true, heatVodClass, heatVodClassAt)
+            val cls = heatVodClass
+            val text = if (readSplashText && cls?.endsWith(".SplashActivity") == true) {
+                runCatching {
+                    root.findAccessibilityNodeInfosByViewId("${WatchLauncher.HEAT_VOD}:id/tv_activity_splash_info")
+                        .firstOrNull()?.text?.toString()
+                }.getOrNull()
+            } else null
+            return HeatVodLook(true, cls, heatVodClassAt, text)
+        }
+
+        /** Whether a stuck Heat VOD start can be aborted (the service is running). */
+        fun canAbort(): Boolean = instance != null
+
+        /**
+         * Stops Heat VOD's stuck splash the way the person would (BACK, which
+         * exits it), so [HeatVodLaunchActivity] can start it again. False when
+         * the service isn't running or BACK wasn't delivered.
+         */
+        fun abortHeatVod(): Boolean {
+            val service = instance ?: return false
+            aborting = true
+            val ok = runCatching {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }.getOrDefault(false)
+            service.handler.postDelayed({ aborting = false }, 1_500)
+            return ok
         }
 
         /** Whether the person has turned the autopilot on in Accessibility settings. */

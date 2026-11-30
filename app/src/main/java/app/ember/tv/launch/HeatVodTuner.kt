@@ -27,11 +27,16 @@ import android.view.accessibility.AccessibilityNodeInfo
  *    "English AI", "Spanish AI";
  * 4. clicking a row switches to it, keeping the playback position.
  *
- * [server] is Heat VOD's own number, which the site derives from the server's
- * internal name. The menu hides itself after a few seconds, so a step that
- * finds no menu opens it again. Anything unexpected just leaves the title
- * playing on whatever Heat VOD picked, which is what would have happened
- * without any of this.
+ * [Pick.servers] are Heat VOD's own numbers, which the site derives from the
+ * server's internal name. The menu hides itself after a few seconds, so a
+ * step that finds no menu opens it again. Anything unexpected just leaves the
+ * title playing on whatever Heat VOD picked, which is what would have
+ * happened without any of this.
+ *
+ * The order matters: the track and subtitle lists arrive in a moment or two,
+ * while Heat VOD's server list can take 30-45 s to fill in, so the tracks go
+ * first, then the server, then the tracks again (switching the server reloads
+ * the stream, which resets them).
  */
 object HeatVodTuner {
     const val HEAT_VOD = WatchLauncher.HEAT_VOD
@@ -53,12 +58,21 @@ object HeatVodTuner {
      * so the first one actually in the menu wins, rather than giving up and
      * leaving Heat VOD's own choice (which served The Creator at 720p).
      *
+     * [chosen]: [servers] starts with a server the person picked (Play on TV,
+     * or the site's remembered default), not just our ranking. Heat VOD fills
+     * its server list in over ~30-45 s, and the picked one can arrive long
+     * after a fallback: wait for it instead of quietly using another server.
+     *
      * [audio]: a language code ("de"), matched against the Track tab ("de",
      * the code Media3 reports); null to leave the player's own track.
      * [subtitle]: a language code ("es"), matched against the Subtitle tab's
      * own wording ("Spanish AI"); null, or "off" for its "None" row, to
-     * leave subtitles alone. The stages run in that order: switching the
-     * server reloads the stream, which resets the tracks.
+     * leave subtitles alone.
+     *
+     * The tracks go first: their lists arrive in a second or two, while Heat
+     * VOD's server list can take ~30-45 s to fill in. Then the server, and
+     * only then the tracks again: switching the server reloads the stream,
+     * which resets them.
      */
     class Pick(
         val servers: List<Int>,
@@ -67,17 +81,30 @@ object HeatVodTuner {
         val audio: String?,
         val subtitle: String?,
         val deadline: Long,
+        /** [servers]'s first is a server the person picked: wait for it. */
+        val chosen: Boolean = false,
     ) {
         internal var stage = when {
-            servers.isNotEmpty() -> Stage.Server
             audio != null -> Stage.Audio
-            else -> Stage.Subtitle
+            subtitle != null -> Stage.Subtitle
+            servers.isNotEmpty() -> Stage.Server
+            else -> Stage.Done
         }
+        /** The server has been switched (the tracks after it are the second pass). */
+        internal var serverDone = false
+        /** The subtitle was set in this pass (audio runs before it). */
+        internal var subtitleDone = false
         internal var lastActionAt = 0L
         internal var opens = 0
         internal var scrolls = 0
         /** When the player itself first showed; 0 until then. */
         internal var playerAt = 0L
+        /** When the Server tab first showed its list; 0 until then. */
+        internal var serverAt = 0L
+        /** When the current pass's track list was first shown; 0 until then. */
+        internal var tracksAt = 0L
+        /** Whether waiting for a chosen server has been logged. */
+        internal var waitingLogged = false
     }
 
     /** Whether this box can drive the menu (Android 13+: the DPAD actions). */
@@ -129,13 +156,54 @@ object HeatVodTuner {
             p.lastActionAt = now
             return null
         }
+        // From here the Server tab's list is on show and filling in.
+        if (p.stage == Stage.Server && p.serverAt == 0L) p.serverAt = now
+        // The track lists can take a while to fill in too, but not forever:
+        // the server (the slow one, and the reason for this order) must still
+        // get its turn. After the server switch the lists are already up, so
+        // a shorter cap there; the first pass leaves the tracks as they are
+        // and moves on.
+        if (p.stage != Stage.Server) {
+            if (p.tracksAt == 0L) p.tracksAt = now
+            val cap = if (p.serverDone) REPICK_MS else TRACKS_PASS_MS
+            if (now - p.tracksAt >= cap) {
+                Log.i(TAG, "${p.stage} not offered after ${cap / 1000}s: moving on")
+                p.tracksAt = 0L
+                p.stage = when {
+                    // First pass: the server (the slow part) still gets its turn.
+                    !p.serverDone && p.servers.isNotEmpty() -> Stage.Server
+                    // After the switch: the audio may be gone but the subtitle
+                    // may still be there; try that before leaving both.
+                    p.serverDone && p.stage == Stage.Audio && p.subtitle != null -> Stage.Subtitle
+                    else -> Stage.Done
+                }
+                if (p.stage == Stage.Done) return Result.Done
+                return null
+            }
+        }
 
         val rows = all(root, "sub_menu_name")
         val match = if (p.stage == Stage.Server) {
+            val chosen = p.servers.firstOrNull()
+            val chosenRow = if (chosen != null) rows.firstOrNull { norm(it.text) == "server $chosen" } else null
             // Rank order decides, not menu order: take the best candidate
-            // that is actually showing.
-            p.servers.firstNotNullOfOrNull { want ->
-                rows.firstOrNull { norm(it.text) == "server $want" }
+            // that is actually showing -- but a server the person picked
+            // gets time to arrive first. Heat VOD fills its list in over
+            // ~30-45 s (Server 60, 2026-11-29: 30 s), and taking a fallback
+            // early silently plays another server than the one they chose.
+            val canFallBack = !p.chosen || p.serverAt == 0L || now - p.serverAt >= CHOSEN_WAIT_MS
+            when {
+                chosenRow != null -> chosenRow
+                canFallBack -> p.servers.firstNotNullOfOrNull { want ->
+                    rows.firstOrNull { norm(it.text) == "server $want" }
+                }
+                else -> {
+                    if (!p.waitingLogged) {
+                        p.waitingLogged = true
+                        Log.i(TAG, "Server $chosen not in the list yet: waiting for it")
+                    }
+                    null
+                }
             }
         } else {
             rows.firstOrNull { wants(it.text, p) }
@@ -145,12 +213,18 @@ object HeatVodTuner {
             // pick my server / my audio / my subtitles" is answerable from
             // logcat rather than by watching the screen.
             Log.i(TAG, "picked ${p.stage}: \"${match.text}\"")
-            click(match)
+            if (!click(match)) {
+                // The row went away (a list still loading), or wasn't ready:
+                // look again rather than moving on as if it had switched.
+                Log.w(TAG, "couldn't click \"${match.text}\": looking again")
+                p.lastActionAt = now
+                return null
+            }
             p.lastActionAt = now
             p.scrolls = 0
             p.stage = after(p)
             if (p.stage == Stage.Done) {
-                Log.i(TAG, "done: server, audio and subtitle set")
+                Log.i(TAG, "done: through every stage")
                 return Result.Done
             }
             return null
@@ -180,13 +254,32 @@ object HeatVodTuner {
 
     /** What's left once the current stage is picked. */
     private fun after(p: Pick): Stage = when (p.stage) {
-        // The server comes first: switching it reloads the stream, which
-        // resets the tracks the other two stages would have set.
-        Stage.Server ->
-            if (p.audio != null) Stage.Audio else if (p.subtitle != null) Stage.Subtitle else Stage.Done
-        Stage.Audio -> if (p.subtitle != null) Stage.Subtitle else Stage.Done
-        else -> Stage.Done
+        // Audio, then the subtitle, then the server (or Done when there's no
+        // server to switch to).
+        Stage.Audio -> if (p.subtitle != null && !p.subtitleDone) Stage.Subtitle else next(p)
+        Stage.Subtitle -> {
+            p.subtitleDone = true
+            next(p)
+        }
+        // Switching the server reloads the stream, which resets the tracks:
+        // put them back on the new one.
+        Stage.Server -> {
+            p.serverDone = true
+            p.subtitleDone = false
+            // The new stream's track lists: time them from their own start.
+            p.tracksAt = 0L
+            when {
+                p.audio != null -> Stage.Audio
+                p.subtitle != null -> Stage.Subtitle
+                else -> Stage.Done
+            }
+        }
+        Stage.Done -> Stage.Done
     }
+
+    /** The server, once per pass, then done. */
+    private fun next(p: Pick): Stage =
+        if (p.servers.isNotEmpty() && !p.serverDone) Stage.Server else Stage.Done
 
     /** Whether this row is the one wanted at the stage we're at. */
     private fun wants(text: CharSequence?, p: Pick): Boolean {
@@ -211,10 +304,10 @@ object HeatVodTuner {
     private fun node(root: AccessibilityNodeInfo, id: String): AccessibilityNodeInfo? =
         root.findAccessibilityNodeInfosByViewId("$HEAT_VOD:id/$id").firstOrNull()
 
-    private fun click(n: AccessibilityNodeInfo) {
+    private fun click(n: AccessibilityNodeInfo): Boolean {
         var target: AccessibilityNodeInfo? = n
         while (target != null && !target.isClickable) target = target.parent
-        (target ?: n).performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return (target ?: n).performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun norm(s: CharSequence?): String = s?.toString()?.trim()?.lowercase().orEmpty()
@@ -237,6 +330,16 @@ object HeatVodTuner {
 
     /** Between moves: the menu redraws, and a click needs time to take. */
     private const val STEP_GAP_MS = 500L
+    /**
+     * How long a server the person picked gets to show up before a fallback
+     * is used: Heat VOD fills its list in over ~30-45 s (Server 60 arrived
+     * at 30 s on 2026-11-29).
+     */
+    private const val CHOSEN_WAIT_MS = 45_000L
+    /** How long the first track pass may take before the server gets its turn. */
+    private const val TRACKS_PASS_MS = 30_000L
+    /** After the server switch, how long to put the tracks back on it. */
+    private const val REPICK_MS = 15_000L
     /** It hides itself after a few seconds; each stage may need it back. */
     private const val MAX_OPENS = 20
     /** After the player appears: it is still starting the stream. */

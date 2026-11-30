@@ -37,6 +37,8 @@ import app.ember.tv.ui.theme.EmberTheme
 class HeatVodLaunchActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var servers: List<Int> = emptyList()
+    /** [servers]'s first is a server the person picked (HeatVodTuner waits for it). */
+    private var chosenServer = false
     private var subtitle: String? = null
     /** The audio track to switch to ("de"), when the site sent one. */
     private var audio: String? = null
@@ -74,6 +76,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
         // player is up (HeatVodTuner). Only worth it when a player is what
         // opens: a show without an episode lands on its title page instead.
         servers = intent.getIntArrayExtra(EXTRA_SERVERS)?.toList().orEmpty()
+        chosenServer = intent.getBooleanExtra(EXTRA_CHOSEN, false)
         subtitle = intent.getStringExtra(EXTRA_SUBTITLE)
         audio = intent.getStringExtra(EXTRA_AUDIO)
         playing = first !== detail
@@ -156,9 +159,13 @@ class HeatVodLaunchActivity : ComponentActivity() {
         watchThread = thread
         val work = Handler(thread.looper)
         var last: HeatVodReady.Start? = null
+        var splashText: String? = null
+        var splashTextAt = 0L
+        var restarts = 0
         val poll = object : Runnable {
             override fun run() {
-                val now = HeatVodReady.stateSince(this@HeatVodLaunchActivity, splashAt)
+                val status = HeatVodReady.statusSince(this@HeatVodLaunchActivity, splashAt)
+                val now = status.start
                 handler.post {
                     if (this@HeatVodLaunchActivity.isFinishing || active !== this@HeatVodLaunchActivity) return@post
                     if (UltraAutopilot.lastBackAt >= splashAt) {
@@ -169,6 +176,48 @@ class HeatVodLaunchActivity : ComponentActivity() {
                     if (now != last) {
                         Log.i(TAG, "Heat VOD's start: $now")
                         last = now
+                    }
+                    // A splash that stops saying what it's doing is the hang
+                    // seen on the box (2026-11-29: "Iterative Transmission"
+                    // for minutes), and it needs restarting. Only while the
+                    // autopilot can see the line and press BACK for us.
+                    val text = status.splashText
+                    if (now == HeatVodReady.Start.Splashing && text != null) {
+                        val at = System.currentTimeMillis()
+                        if (text != splashText) {
+                            splashText = text
+                            splashTextAt = at
+                            Log.i(TAG, "Heat VOD's splash: \"$text\"")
+                        } else if (splashTextAt > 0 && at - splashTextAt >= SPLASH_HANG_MS &&
+                            restarts < MAX_SPLASH_RESTARTS && UltraAutopilot.canAbort()
+                        ) {
+                            Log.w(TAG, "Heat VOD has sat on \"$text\" for ${(at - splashTextAt) / 1000}s: restarting it")
+                            val stopped = UltraAutopilot.abortHeatVod()
+                            Log.i(TAG, "stopped the stuck splash: $stopped")
+                            if (stopped) {
+                                restarts++
+                                splashText = null
+                                splashTextAt = 0
+                                handler.postDelayed({
+                                    if (this@HeatVodLaunchActivity.isFinishing ||
+                                        active !== this@HeatVodLaunchActivity
+                                    ) return@postDelayed
+                                    try {
+                                        startActivity(WatchLauncher.heatVodSplash())
+                                        splashAt = System.currentTimeMillis()
+                                        last = null
+                                        Log.i(TAG, "Heat VOD started again")
+                                    } catch (e: Exception) {
+                                        Log.w(TAG, "Couldn't start Heat VOD again", e)
+                                        finish()
+                                    }
+                                }, RESTART_PAUSE_MS)
+                            } else {
+                                // Not delivered: don't hammer BACK; wait another
+                                // hang period before trying once more.
+                                splashTextAt = at
+                            }
+                        }
                     }
                     when {
                         now == HeatVodReady.Start.Ready -> {
@@ -224,7 +273,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
         try {
             startActivity(first)
             if (playing && (servers.isNotEmpty() || subtitle != null || audio != null)) {
-                val asked = UltraAutopilot.requestPick(servers, audio, subtitle)
+                val asked = UltraAutopilot.requestPick(servers, audio, subtitle, chosenServer)
                 Log.i(TAG, "servers=$servers audio=$audio subtitle=$subtitle: autopilot ${if (asked) "asked" else "not available"}")
             }
         } catch (e: Exception) {
@@ -264,6 +313,8 @@ class HeatVodLaunchActivity : ComponentActivity() {
         /** Heat VOD's own server numbers, best first, as its menu writes
          *  them; empty = leave Heat VOD's own choice. */
         const val EXTRA_SERVERS = "servers"
+        /** [EXTRA_SERVERS]'s first is a server the person picked (Play on TV). */
+        const val EXTRA_CHOSEN = "server_chosen"
         /** Subtitle language code to turn on ("es"), or "off"; null = leave it. */
         const val EXTRA_SUBTITLE = "subtitle"
         const val EXTRA_AUDIO = "audio"
@@ -283,6 +334,12 @@ class HeatVodLaunchActivity : ComponentActivity() {
          * just before that and ask them to try again.
          */
         private const val WATCHED_MAX_WAIT_MS = 8_500L
+        /** A splash that hasn't changed its status line for this long has hung. */
+        private const val SPLASH_HANG_MS = 20_000L
+        /** After BACK stops it: time for its process to go before starting it again. */
+        private const val RESTART_PAUSE_MS = 1_500L
+        /** Automatic restarts per launch: a second hang is the person's to retry. */
+        private const val MAX_SPLASH_RESTARTS = 1
         private const val TAG = "Ember"
     }
 }

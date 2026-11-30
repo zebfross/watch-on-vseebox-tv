@@ -85,6 +85,8 @@ object WatchLauncher {
          *  and a subtitle language code, to select once the player is up
          *  (see [HeatVodTuner]). */
         servers: List<Int> = emptyList(),
+        /** [servers]'s first is a server the person picked: wait for it. */
+        chosenServer: Boolean = false,
         audio: String? = null,
         subtitle: String? = null,
     ): Boolean {
@@ -97,6 +99,7 @@ object WatchLauncher {
             .putExtra(HeatVodLaunchActivity.EXTRA_SHOW, card.isShow)
             .putExtra(HeatVodLaunchActivity.EXTRA_YEAR, card.year ?: 0)
             .putExtra(HeatVodLaunchActivity.EXTRA_SERVERS, servers.toIntArray())
+            .putExtra(HeatVodLaunchActivity.EXTRA_CHOSEN, chosenServer)
             .putExtra(HeatVodLaunchActivity.EXTRA_AUDIO, audio)
             .putExtra(HeatVodLaunchActivity.EXTRA_SUBTITLE, subtitle)
         if (episode != null) {
