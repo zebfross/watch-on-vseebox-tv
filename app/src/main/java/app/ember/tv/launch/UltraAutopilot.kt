@@ -52,6 +52,9 @@ class UltraAutopilot : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        heatVodClass = null
+        heatVodClassAt = 0L
+        heatVodWindow = -1
         Log.i(TAG, "autopilot: connected")
         noteLifecycle(this, KEY_CONNECTED_AT)
     }
@@ -65,12 +68,15 @@ class UltraAutopilot : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Heat VOD: only noting when its home screen comes up (its splash
-        // has signed it in), for HeatVodLaunchActivity.
         if (event?.packageName?.toString() == WatchLauncher.HEAT_VOD) {
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                event.className?.toString()?.endsWith(".MainActivity") == true
-            ) onHeatVodHome?.invoke()
+            // The activity in front, for HeatVodLaunchActivity: the window
+            // events carry the activity class, which the root node does not
+            // (its className is the view: "android.widget.FrameLayout").
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                heatVodClass = event.className?.toString()
+                heatVodClassAt = System.currentTimeMillis()
+                heatVodWindow = event.windowId
+            }
             // Putting the player on a chosen server/subtitle (HeatVodTuner).
             if (pick != null) {
                 work.removeCallbacks(pickTick)
@@ -185,6 +191,9 @@ class UltraAutopilot : AccessibilityService() {
      * to the app on screen as usual.
      */
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+            lastBackAt = System.currentTimeMillis()
+        }
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) pending?.backPressed = true
         val channel = reminderChannel
         if (reminder == null || channel == null) return false
@@ -707,6 +716,12 @@ class UltraAutopilot : AccessibilityService() {
         private val SEASON = Regex("""^\s*Season\s+(\d+)""", RegexOption.IGNORE_CASE)
         private val EPISODE = Regex("""^\s*(\d+)\s*\.""")
 
+        /** The activity Heat VOD has in front, as its last window event said, and when. */
+        @Volatile private var heatVodClass: String? = null
+        @Volatile private var heatVodClassAt = 0L
+        /** The window that event was for: a stale class from the last screen isn't the one in front. */
+        @Volatile private var heatVodWindow = -1
+
         @Volatile private var pending: Pending? = null
         @Volatile private var instance: UltraAutopilot? = null
         @Volatile private var tune: LiveTuner.Tune? = null
@@ -762,35 +777,32 @@ class UltraAutopilot : AccessibilityService() {
             return true
         }
 
-        /** Called (main thread) when Heat VOD's home screen appears. */
-        @Volatile var onHeatVodHome: (() -> Unit)? = null
+        /**
+         * When BACK was last pressed, anywhere on the box (wall clock), or 0.
+         * A Heat VOD launch waiting on its splash stops when it was pressed:
+         * the person has left.
+         */
+        @Volatile var lastBackAt = 0L
+            private set
 
         /**
-         * Whether Heat VOD is on screen now (so it's running and signed in:
-         * it quits when it leaves the screen), or null when the service
-         * isn't on and we can't tell.
+         * Heat VOD's window in front: [inFront], and its activity class with
+         * when its window event said so (both null until one arrives). The
+         * class comes from its window-state events: the root node's className
+         * is the view ("android.widget.FrameLayout"), not the activity, and a
+         * class cached for another window (a screen just replaced) isn't the
+         * one in front.
          */
-        fun heatVodInFront(): Boolean? {
-            val service = instance ?: return null
-            val pkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
-            return pkg == WatchLauncher.HEAT_VOD
-        }
+        class HeatVodLook(val inFront: Boolean, val activity: String?, val at: Long)
 
-        /**
-         * Heat VOD's activity on screen ("…/com.chuangkevideo.SplashActivity"),
-         * or null when Heat VOD isn't the window in front (or the service isn't
-         * running). The fallback for when there's no Usage access.
-         */
-        fun heatVodTopClass(): String? {
-            val service = instance ?: return null
-            val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return null
-            if (root.packageName?.toString() != WatchLauncher.HEAT_VOD) return null
-            return root.className?.toString()
+        fun heatVodLook(): HeatVodLook {
+            val service = instance ?: return HeatVodLook(false, null, 0L)
+            val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                ?: return HeatVodLook(false, null, 0L)
+            if (root.packageName?.toString() != WatchLauncher.HEAT_VOD) return HeatVodLook(false, null, 0L)
+            if (root.windowId != heatVodWindow) return HeatVodLook(true, null, 0L)
+            return HeatVodLook(true, heatVodClass, heatVodClassAt)
         }
-
-        /** Heat VOD is up but still on its splash. */
-        fun heatVodSplashing(): Boolean =
-            heatVodTopClass()?.endsWith("SplashActivity") == true
 
         /** Whether the person has turned the autopilot on in Accessibility settings. */
         fun isEnabled(context: Context): Boolean {

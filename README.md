@@ -67,10 +67,12 @@ autopilot run.
 - **Heat VOD** (`launch/`): its exported `DetailActivity` takes a `load_datas`
   parcel of its own `com.chuangkevideo.bean.Movie`, rebuilt here field for
   field (kept by name in ProGuard). Heat VOD has to sign in through its splash
-  first, so the app starts the splash, then the title once Heat VOD's home
-  screen is up. That second start comes from the background, which Android 10+
-  allows only just after the app's own activity starts, so each launch goes
-  through a fresh, invisible `HeatVodLaunchActivity`.
+  first, and that splash finishes by starting its home screen, which covers a
+  title opened early: the app starts the splash and opens the title only once
+  it can see that the splash is done (the autopilot's window events, or Usage
+  access), never on a timer. That second start comes from the background,
+  which Android 10+ allows only just after the app's own activity starts, so
+  each launch goes through a fresh, invisible `HeatVodLaunchActivity`.
 - **VOD Ultra and the Live apps** only export their splash screens: the
   autopilot (`launch/UltraAutopilot.kt`, `LiveTuner.kt`) finds the title or
   types the channel number on screen. Without it, the app opens them and says

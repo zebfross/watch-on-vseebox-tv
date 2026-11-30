@@ -55,10 +55,12 @@ data class EpisodeLaunch(
 object WatchLauncher {
     const val HEAT_VOD = "com.google.heatvod"
     const val VOD_ULTRA = "com.google.heatvodultra"
-    // Without the accessibility service to tell us when Heat VOD is ready:
-    // its splash takes about 2 s on a vSeeBox; we wait 4.5 s (build.gradle.kts)
-    // so its home screen doesn't land on top of the title. (It was 7 s; then
-    // 2 s with "nudges", which made the movie jump.)
+    // Only for a box where nothing can watch Heat VOD start (no autopilot, no
+    // Usage access, HeatVodLaunchActivity): its splash takes about 2 s on a
+    // vSeeBox, and this waits 4.5 s (build.gradle.kts) before the title, so
+    // its home screen usually doesn't land on top of it. Everywhere we can
+    // see the splash, the title waits for it instead. (It was 7 s; then 2 s
+    // with "nudges", which made the movie jump.)
     // (Testing: -PemberSplashWaitMs=300 forces the race with its splash.)
     private val SPLASH_TO_DETAIL_MS = app.ember.tv.BuildConfig.HEAT_SPLASH_WAIT_MS
     private const val TAG = "Ember"

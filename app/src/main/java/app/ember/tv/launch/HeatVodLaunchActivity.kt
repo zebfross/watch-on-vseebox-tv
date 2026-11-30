@@ -16,12 +16,16 @@ import app.ember.tv.ui.theme.EmberTheme
  *
  * When is it ready? Heat VOD quits when it leaves the screen, and its pages
  * only load once its splash has signed it in and handed over to its home
- * screen (about 2 s on a vSeeBox); one opened before that is replaced by the
- * home screen. With Ember's accessibility service on (the VOD Ultra
- * autopilot), we know: if Heat VOD is already on screen, the title opens at
- * once, no splash; otherwise as soon as its home screen appears. Without it
- * but with Usage access ([HeatVodReady]), also as soon as its home screen
- * appears. With neither, after a fixed [WatchLauncher.SPLASH_WAIT_MS].
+ * screen (about 2 s on a vSeeBox, 15 s and more on a cold start). A title
+ * opened before that is covered when the splash finishes: it starts its home
+ * screen, on top of the title. So this waits for evidence from [HeatVodReady]
+ * (the autopilot's live window, or Usage access's activity events) that the
+ * splash is over, and only then opens the title. Silence and deadlines never
+ * count as ready.
+ *
+ * With neither the autopilot nor Usage access there is no way to see it, so
+ * that case falls back to a fixed [WatchLauncher.SPLASH_WAIT_MS] (and a slow
+ * cold start can still lose).
  *
  * Why a separate, invisible activity: by the time the title page opens, Heat
  * VOD is in front and Ember is in the background, and Android 10+ blocks
@@ -42,6 +46,10 @@ class HeatVodLaunchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) { finish(); return }
+        // A new request replaces one still waiting on the splash: its title is
+        // no longer what the person asked for, and it must not open it later.
+        active?.let { it.handler.removeCallbacksAndMessages(null); it.finish() }
+        active = this
         val id = intent.getStringExtra(EXTRA_ID)
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         if (id == null) { finish(); return }
@@ -69,24 +77,24 @@ class HeatVodLaunchActivity : ComponentActivity() {
         subtitle = intent.getStringExtra(EXTRA_SUBTITLE)
         audio = intent.getStringExtra(EXTRA_AUDIO)
         playing = first !== detail
-        val inFront = UltraAutopilot.heatVodInFront()
+        val state = HeatVodReady.stateNow(this)
         // Without Usage access, ask for it first, unless they've said Not now
         // before (then never again) or pressed Allow in the last day (see
         // HeatVodStartPrompt). The title opens after Not now, or on coming
         // back from Android's switch.
-        if (inFront == null && HeatVodStartPrompt.due(this)) {
+        if (state == HeatVodReady.Start.Unknown && HeatVodStartPrompt.due(this)) {
             setContent {
                 EmberTheme {
                     HeatVodStartDialog(
                         onAllowing = { allowing = true },
-                        onLater = { setContent {}; start(inFront, first, detail, title) },
+                        onLater = { setContent {}; start(state, first, detail, title) },
                     )
                 }
             }
-            pending = { start(inFront, first, detail, title) }
+            pending = { start(state, first, detail, title) }
             return
         }
-        start(inFront, first, detail, title)
+        start(state, first, detail, title)
     }
 
     /** While Android's Usage access screen is open: the title, once we're back. */
@@ -102,92 +110,96 @@ class HeatVodLaunchActivity : ComponentActivity() {
         }
     }
 
-    private fun start(inFront: Boolean?, first: android.content.Intent, detail: android.content.Intent, title: String) {
+    private fun start(state: HeatVodReady.Start, first: android.content.Intent, detail: android.content.Intent, title: String) {
         pending = null
-        if (inFront == true) {
-            Log.i(TAG, "Heat VOD is on screen: opening the title directly")
+        if (state == HeatVodReady.Start.Ready) {
+            splashAt = System.currentTimeMillis()
+            Log.i(TAG, "Heat VOD is past its splash: opening the title directly")
             open(first, detail, title)
             return
         }
-        try {
-            startActivity(WatchLauncher.heatVodSplash())
-        } catch (e: Exception) {
-            Log.w(TAG, "Couldn't start Heat VOD", e)
-            finish()
+        if (state == HeatVodReady.Start.Splashing) {
+            // Someone (Play on TV, an earlier press) is already starting it:
+            // don't start it over, just wait for this one to finish.
+            Log.i(TAG, "Heat VOD is on its splash already: waiting for it")
+        } else {
+            try {
+                startActivity(WatchLauncher.heatVodSplash())
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't start Heat VOD", e)
+                finish()
+                return
+            }
+        }
+        // From here the title opens only on evidence that the splash is over
+        // ([HeatVodReady]). A timer never opens it: Heat VOD's splash finishes
+        // by starting its home screen, which lands on top of a title opened
+        // early — the movie then disappears into its menu.
+        splashAt = System.currentTimeMillis()
+        if (!canObserve()) {
+            // Neither the autopilot nor Usage access: nothing can tell us when
+            // the splash ends, so this is the old best-effort fixed wait.
+            Log.w(TAG, "Can't watch Heat VOD start: opening the title after ${WatchLauncher.SPLASH_WAIT_MS} ms")
+            handler.postDelayed({ open(first, detail, title) }, WatchLauncher.SPLASH_WAIT_MS)
             return
         }
-        if (inFront == null && HeatVodReady.hasAccess(this)) {
-            // Usage access: watch for Heat VOD's home screen, however long its
-            // splash takes. With "Display over other apps", Android lets us
-            // open it any time; without, only about 10 s from our start.
-            val since = System.currentTimeMillis() - 1_000
-            val poll = object : Runnable {
-                override fun run() {
-                    if (HeatVodReady.homeShownSince(this@HeatVodLaunchActivity, since)) {
-                        Log.i(TAG, "Heat VOD's home screen is up: opening the title")
-                        handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS)
-                    } else {
-                        handler.postDelayed(this, POLL_MS)
+        // With "Display over other apps" (or the autopilot) Android lets us
+        // open it at any time, so wait out a slow cold start. Otherwise the
+        // window closes about 10 s after this activity started: don't open a
+        // half-started app then; say so instead.
+        val deadline = System.currentTimeMillis() +
+            if (PlayListenerService.canOpenFromBackground(this)) LONG_WAIT_MS else WATCHED_MAX_WAIT_MS
+        // Looking at Heat VOD's window can block for seconds while it is busy
+        // starting (the autopilot sees the same), so the polling runs off the
+        // main thread; only opening the title comes back to it.
+        val thread = android.os.HandlerThread("heat-vod-start").apply { start() }
+        watchThread = thread
+        val work = Handler(thread.looper)
+        var last: HeatVodReady.Start? = null
+        val poll = object : Runnable {
+            override fun run() {
+                val now = HeatVodReady.stateSince(this@HeatVodLaunchActivity, splashAt)
+                handler.post {
+                    if (this@HeatVodLaunchActivity.isFinishing || active !== this@HeatVodLaunchActivity) return@post
+                    if (UltraAutopilot.lastBackAt >= splashAt) {
+                        Log.i(TAG, "BACK pressed: not opening the title")
+                        finish()
+                        return@post
+                    }
+                    if (now != last) {
+                        Log.i(TAG, "Heat VOD's start: $now")
+                        last = now
+                    }
+                    when {
+                        now == HeatVodReady.Start.Ready -> {
+                            Log.i(TAG, "Heat VOD is past its splash: opening the title")
+                            handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS)
+                        }
+                        System.currentTimeMillis() >= deadline -> {
+                            Log.w(TAG, "Heat VOD is taking a long time to start ($now): not opening the title")
+                            android.widget.Toast.makeText(
+                                this@HeatVodLaunchActivity,
+                                "Heat VOD is taking a long time to start. Try again in a moment.",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                            finish()
+                        }
+                        else -> work.postDelayed(this, POLL_MS)
                     }
                 }
             }
-            handler.postDelayed(poll, POLL_MS)
-            val maxWait = if (PlayListenerService.canOpenFromBackground(this)) USAGE_MAX_WAIT_MS else WATCHED_MAX_WAIT_MS
-            handler.postDelayed({ openWhenReady(first, detail, title, since) }, maxWait)
-        } else if (inFront == null) {
-            handler.postDelayed({ openWhenReady(first, detail, title, System.currentTimeMillis() - 1_000) }, WatchLauncher.SPLASH_WAIT_MS)
-        } else {
-            // As soon as Heat VOD's home screen shows; or, if we never see
-            // it, while Android still lets us (about 10 s from our start).
-            UltraAutopilot.onHeatVodHome = { handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS) }
-            handler.postDelayed({ openWhenReady(first, detail, title, System.currentTimeMillis() - 1_000) }, WATCHED_MAX_WAIT_MS)
         }
+        work.postDelayed(poll, POLL_MS)
     }
 
-    /**
-     * Heat VOD's splash runs its own startup, which reaches its backend and can
-     * take 45 s and more on a cold box ("Iterative Transmission"). Opening the
-     * player while it is still on that splash is what made Heat VOD error out,
-     * so at the deadline: open if it has moved on, wait for it if it hasn't,
-     * and say so rather than poking a half-started app if it never does.
-     */
-    private fun openWhenReady(first: android.content.Intent, detail: android.content.Intent, title: String, since: Long) {
-        if (!stillSplashing(since)) {
-            Log.w(TAG, "Heat VOD never showed its home screen: opening the title anyway")
-            return open(first, detail, title)
-        }
-        Log.w(TAG, "Heat VOD is still on its splash: waiting for it")
-        val started = System.currentTimeMillis()
-        val poll = object : Runnable {
-            override fun run() {
-                val ready = if (HeatVodReady.hasAccess(this@HeatVodLaunchActivity)) {
-                    HeatVodReady.homeShownSince(this@HeatVodLaunchActivity, since)
-                } else {
-                    !stillSplashing(since)
-                }
-                if (ready) {
-                    Log.i(TAG, "Heat VOD left its splash: opening the title")
-                    handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS)
-                } else if (System.currentTimeMillis() - started > SPLASH_GRACE_MS) {
-                    Log.w(TAG, "Heat VOD never left its splash: not opening the player")
-                    android.widget.Toast.makeText(
-                        this@HeatVodLaunchActivity,
-                        "Heat VOD is taking a long time to start. Try again in a moment.",
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
-                    finish()
-                } else {
-                    handler.postDelayed(this, POLL_MS)
-                }
-            }
-        }
-        handler.postDelayed(poll, POLL_MS)
-    }
+    /** The thread that watches Heat VOD's start (see [start]); stopped in [onDestroy]. */
+    private var watchThread: android.os.HandlerThread? = null
 
-    /** Whether Heat VOD is on its splash, by whichever way this box can see. */
-    private fun stillSplashing(since: Long): Boolean =
-        if (HeatVodReady.hasAccess(this)) HeatVodReady.stillSplashing(this, since)
-        else UltraAutopilot.heatVodSplashing()
+    /** When this launch asked for Heat VOD's splash (wall clock). */
+    private var splashAt = 0L
+
+    /** Whether anything on this box can tell where Heat VOD is in its start. */
+    private fun canObserve(): Boolean = HeatVodReady.hasAccess(this) || UltraAutopilot.isEnabled(this)
 
     private var opened = false
 
@@ -197,14 +209,17 @@ class HeatVodLaunchActivity : ComponentActivity() {
      * No "nudging" afterwards (0.1.1-0.1.5 asked for the player again to
      * bring it back if Heat VOD's home screen covered it): a repeat request
      * makes Heat VOD's player pause and rebuild itself, so the movie jumped
-     * or restarted whenever it was already in front. Instead we wait long
-     * enough for Heat VOD's splash ([WatchLauncher.SPLASH_WAIT_MS]); a very
-     * slow first start can still put its home screen on top.
+     * or restarted whenever it was already in front. Instead the title only
+     * opens once Heat VOD's splash is over ([start]).
      */
     private fun open(first: android.content.Intent, detail: android.content.Intent, title: String) {
-        if (opened) return
+        if (opened || active !== this) return
+        if (UltraAutopilot.lastBackAt >= splashAt) {
+            Log.i(TAG, "BACK pressed: not opening the title")
+            finish()
+            return
+        }
         opened = true
-        UltraAutopilot.onHeatVodHome = null
         handler.removeCallbacksAndMessages(null)
         try {
             startActivity(first)
@@ -227,11 +242,16 @@ class HeatVodLaunchActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (!opened) UltraAutopilot.onHeatVodHome = null
+        watchThread?.quitSafely()
+        watchThread = null
+        if (active === this) active = null
         super.onDestroy()
     }
 
     companion object {
+        /** The launch in progress: the newest request wins ([onCreate]). */
+        @Volatile private var active: HeatVodLaunchActivity? = null
+
         const val EXTRA_ID = "id"
         const val EXTRA_TITLE = "title"
         const val EXTRA_SHOW = "show"
@@ -247,15 +267,22 @@ class HeatVodLaunchActivity : ComponentActivity() {
         /** Subtitle language code to turn on ("es"), or "off"; null = leave it. */
         const val EXTRA_SUBTITLE = "subtitle"
         const val EXTRA_AUDIO = "audio"
-        /** After Heat VOD's home screen appears: let it settle. */
+        /** After Heat VOD's splash is over: let its home screen settle. */
         private const val READY_DELAY_MS = 400L
-        /** Watching for it, the longest we wait (within Android's ~10 s). */
-        private const val WATCHED_MAX_WAIT_MS = 8_000L
-        /** With Usage access: how often we look, and the longest we wait. */
+        /** How often we look at where Heat VOD is. */
         private const val POLL_MS = 250L
-        private const val USAGE_MAX_WAIT_MS = 45_000L
-        /** How much longer we'll wait, once it's clear the splash is up. */
-        private const val SPLASH_GRACE_MS = 60_000L
+        /**
+         * The longest we wait when Android lets us open the title late
+         * ("Display over other apps", or the autopilot): a cold start has sat
+         * on the splash for 45 s and more (2026-11-20, 13 s on 2026-11-29).
+         */
+        private const val LONG_WAIT_MS = 90_000L
+        /**
+         * Without that, Android stops Ember opening a title about 10 s after
+         * this activity started. Rather than open one into the splash, give up
+         * just before that and ask them to try again.
+         */
+        private const val WATCHED_MAX_WAIT_MS = 8_500L
         private const val TAG = "Ember"
     }
 }
