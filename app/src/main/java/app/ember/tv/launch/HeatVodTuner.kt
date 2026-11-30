@@ -52,16 +52,16 @@ object HeatVodTuner {
     internal enum class Stage { Server, Audio, Subtitle, Done }
 
     /**
-     * [servers]: the numbers to try, best first. A title's servers differ
-     * between the capture and the box, and from one moment to the next --
-     * Server 4 is the best pick on most titles but is often not offered --
-     * so the first one actually in the menu wins, rather than giving up and
-     * leaving Heat VOD's own choice (which served The Creator at 720p).
+     * [servers]: only set when the person picked a server on the site (Play
+     * on TV); empty leaves Heat VOD's own choice. The picked number comes
+     * first, with the rest as fallbacks. A title's servers differ between the
+     * capture and the box, and from one moment to the next, so the first one
+     * actually in the menu wins -- with [chosen] giving the pick time to
+     * arrive first.
      *
-     * [chosen]: [servers] starts with a server the person picked (Play on TV,
-     * or the site's remembered default), not just our ranking. Heat VOD fills
-     * its server list in over ~30-45 s, and the picked one can arrive long
-     * after a fallback: wait for it instead of quietly using another server.
+     * [chosen]: [servers] starts with a server the person picked. Heat VOD
+     * fills its server list in over ~30-45 s, and the picked one can arrive
+     * long after a fallback: wait for it instead of quietly using another.
      *
      * [audio]: a language code ("de"), matched against the Track tab ("de",
      * the code Media3 reports); null to leave the player's own track.
@@ -156,24 +156,30 @@ object HeatVodTuner {
         }
         // From here the Server tab's list is on show and filling in.
         if (p.stage == Stage.Server && p.serverAt == 0L) p.serverAt = now
-        // A track list can take a while to fill in too, but not forever: a
-        // server that doesn't offer the track shouldn't hold the tuner up.
+        // A subtitle or track list can take a moment to fill in, but not
+        // forever: waiting keeps opening the menu, which the person can't
+        // then use themselves.
         if (p.stage != Stage.Server) {
             if (p.tracksAt == 0L) p.tracksAt = now
             val rowsNow = all(root, "sub_menu_name")
-            // Audio: many titles ship only the default track, so the wanted
-            // code never appears as its own row. If the list has loaded and
-            // none of its rows match, give up now instead of waiting the cap.
-            if (p.stage == Stage.Audio && rowsNow.isNotEmpty() &&
-                rowsNow.none { wants(it.text, p) }) {
-                Log.i(TAG, "Audio not offered on this stream: moving on")
+            // Once the tab's list has loaded, a code that isn't there won't
+            // appear by waiting: many titles ship only the default audio,
+            // and a subtitle list can be complete without their language.
+            if (now - p.tracksAt >= LIST_SETTLE_MS &&
+                rowsNow.isNotEmpty() && rowsNow.none { wants(it.text, p) }
+            ) {
+                Log.i(TAG, "${p.stage} not offered on this stream: moving on")
                 p.tracksAt = 0L
-                p.stage = Stage.Done
-                Log.i(TAG, "done: through every stage")
-                return Result.Done
+                p.stage = if (p.stage == Stage.Subtitle && p.audio != null) Stage.Audio else Stage.Done
+                if (p.stage == Stage.Done) {
+                    Log.i(TAG, "done: through every stage")
+                    return Result.Done
+                }
+                return null
             }
-            if (now - p.tracksAt >= TRACK_CAP_MS) {
-                Log.i(TAG, "${p.stage} not offered after ${TRACK_CAP_MS / 1000}s: moving on")
+            val cap = if (p.stage == Stage.Audio) AUDIO_CAP_MS else SUBTITLE_CAP_MS
+            if (now - p.tracksAt >= cap) {
+                Log.i(TAG, "${p.stage} not offered after ${cap / 1000}s: moving on")
                 p.tracksAt = 0L
                 p.stage = when {
                     p.stage == Stage.Subtitle && p.audio != null -> Stage.Audio
@@ -321,11 +327,22 @@ object HeatVodTuner {
      */
     private const val CHOSEN_WAIT_MS = 45_000L
     /**
-     * A track or subtitle list gets this long after the server switch: its
-     * list is either up by then or that stream doesn't offer the track, and
-     * the title should be left playing.
+     * After focusing a tab, give its rows this long before deciding a code
+     * isn't there: the list on show can still be the last tab's for a moment.
      */
-    private const val TRACK_CAP_MS = 20_000L
+    private const val LIST_SETTLE_MS = 1_500L
+    /**
+     * A subtitle list gets this long after its tab is focused: its list is
+     * either up by then or that stream doesn't offer the subtitle. Not the
+     * old 20 s: while the tuner waits it keeps opening the menu, and the
+     * person can't use it themselves.
+     */
+    private const val SUBTITLE_CAP_MS = 8_000L
+    /**
+     * Many titles ship only the default audio, so the Track tab gets less:
+     * an empty or unmatched list means there is nothing more to set.
+     */
+    private const val AUDIO_CAP_MS = 5_000L
     /** It hides itself after a few seconds; each stage may need it back. */
     private const val MAX_OPENS = 20
     /** After the player appears: it is still starting the stream. */

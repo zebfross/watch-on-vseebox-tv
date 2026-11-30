@@ -117,22 +117,26 @@ object VodUltraTuner {
         }
         if (p.tracksAt == 0L) p.tracksAt = now
         val rowsNow = all(root, "sub_menu_name")
-        // Audio: many titles ship only the default track, so the wanted code
-        // never appears as its own row. If the list has loaded and none of its
-        // rows match, give up now instead of waiting the cap. A moment first:
-        // right after moving tabs the rows on show can still be the last
-        // tab's, and the Track tab's list arrives on focus.
-        if (p.stage == Stage.Audio && now - p.tracksAt >= 1_000 &&
+        // Once the tab's list has loaded, a code that isn't there won't
+        // appear by waiting: many titles ship only the default track, and a
+        // subtitle list can be complete without their language. A moment
+        // first: right after moving tabs the rows on show can still be the
+        // last tab's.
+        if (now - p.tracksAt >= LIST_SETTLE_MS &&
             rowsNow.isNotEmpty() && rowsNow.none { wants(it.text, p) }
         ) {
-            Log.i(TAG, "VOD Ultra audio not offered on this stream: moving on")
+            Log.i(TAG, "VOD Ultra ${p.stage} not offered on this stream: moving on")
             p.tracksAt = 0L
-            p.stage = Stage.Done
-            Log.i(TAG, "done: through every stage")
-            return Result.Done
+            p.stage = if (p.stage == Stage.Subtitle && p.audio != null) Stage.Audio else Stage.Done
+            if (p.stage == Stage.Done) {
+                Log.i(TAG, "done: through every stage")
+                return Result.Done
+            }
+            return null
         }
-        if (now - p.tracksAt >= TRACK_CAP_MS) {
-            Log.i(TAG, "VOD Ultra ${p.stage} not offered after ${TRACK_CAP_MS / 1000}s: moving on")
+        val cap = if (p.stage == Stage.Audio) AUDIO_CAP_MS else SUBTITLE_CAP_MS
+        if (now - p.tracksAt >= cap) {
+            Log.i(TAG, "VOD Ultra ${p.stage} not offered after ${cap / 1000}s: moving on")
             p.tracksAt = 0L
             p.stage = if (p.stage == Stage.Subtitle && p.audio != null) Stage.Audio else Stage.Done
             if (p.stage == Stage.Done) return Result.Done
@@ -222,8 +226,19 @@ object VodUltraTuner {
 
     /** Between moves: the menu redraws, and a click needs time to take. */
     private const val STEP_GAP_MS = 500L
-    /** A track or subtitle list gets this long to show the wanted row. */
-    private const val TRACK_CAP_MS = 20_000L
+    /**
+     * After focusing a tab, give its rows this long before deciding a code
+     * isn't there: the list on show can still be the last tab's for a moment.
+     */
+    private const val LIST_SETTLE_MS = 1_500L
+    /**
+     * A subtitle list gets this long after its tab is focused: its list is
+     * either up by then or that stream doesn't offer it. Kept short: while
+     * the tuner waits it keeps opening the menu, and the person can't use it.
+     */
+    private const val SUBTITLE_CAP_MS = 8_000L
+    /** Many titles ship only the default audio; the Track tab gets less. */
+    private const val AUDIO_CAP_MS = 5_000L
     /** It hides itself after a few seconds; each stage may need it back. */
     private const val MAX_OPENS = 20
     /** After the player appears: it is still starting the stream. */

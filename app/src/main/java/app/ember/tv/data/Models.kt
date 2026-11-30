@@ -65,21 +65,6 @@ data class Server(
     val audioLangs: List<String> get() = if (audio.isBlank()) emptyList() else audio.split(",")
 }
 
-/**
- * The servers to try, best first -- what the site would send with Play on TV,
- * for titles started from this TV's own pages. The ones that declare
- * [prefAudio] come first, but only when the title isn't already in that
- * language: an English film plays in English on any server, so sorting there
- * would just put a 480p server above a 4K one.
- */
-fun playServers(detail: TitleDetail?, card: Card, prefAudio: String): List<Int> {
-    val servers = detail?.servers.orEmpty()
-    if (servers.isEmpty()) return emptyList()
-    if (prefAudio.isBlank() || card.lang == prefAudio) return servers.map { it.number }
-    val (speaks, rest) = servers.partition { prefAudio in it.audioLangs }
-    return (speaks + rest).map { it.number }
-}
-
 @Serializable
 data class TitleDetail(
     val card: Card,

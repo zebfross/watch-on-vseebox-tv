@@ -150,8 +150,8 @@ class PlayListenerService : Service() {
         Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
         watch(this, title, target, episode, ultraEpisode, via = "phone",
               servers = p.servers.ifEmpty { listOfNotNull(p.server) },
-              // The site sends the server they picked (or the one its menu
-              // was set to) first: give it time to arrive in Heat VOD's list.
+              // The site only sends a server when they picked one there:
+              // give that one time to arrive in Heat VOD's list.
               chosenServer = p.server != null,
               audio = p.audio,
               subtitle = p.subtitle)

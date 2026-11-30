@@ -68,8 +68,9 @@ fun watch(
     ultraEpisode: Pair<Int, Int>? = null,
     /** "tv", or "phone" for Play on TV: for the usage counts (data/Telemetry.kt). */
     via: String = "tv",
-    /** Heat VOD: the server numbers (best first). Both apps: the audio track
-     *  and the subtitle chosen on the website. */
+    /** Heat VOD: a server the person picked on the site, and its fallbacks
+     *  (empty when they didn't pick one). Both apps: the audio track and the
+     *  subtitle chosen on the website. */
     servers: List<Int> = emptyList(),
     /** [servers]'s first is a server the person picked: wait for it to load. */
     chosenServer: Boolean = false,

@@ -55,7 +55,6 @@ import app.ember.tv.data.Card
 import app.ember.tv.data.Season
 import app.ember.tv.data.Watched
 import app.ember.tv.data.WatchedEpisodes
-import app.ember.tv.data.playServers
 import app.ember.tv.data.Services
 import app.ember.tv.data.TitleDetail
 import app.ember.tv.data.WatchList
@@ -148,17 +147,17 @@ fun TitlePage(
     }
 
     /**
-     * Start [card] the way the site's Play on TV would: on the best server we
-     * measured for it, with their language, and their subtitles. Everything
-     * after this point (the tuner, its stages, the launch plumbing) already
-     * takes these; the TV's own pages simply never passed them.
+     * Start [card] with their language and their subtitles.
+     *
+     * No server is chosen from here: Heat VOD opens on its own choice. The
+     * site lists the servers it measured for anyone who wants to pick one
+     * when sending a title from their phone.
      */
     fun start(app: WatchApp, launch: EpisodeLaunch? = null, ultra: Pair<Int, Int>? = null): String? =
         watch(
             context, card, app,
             episode = launch,
             ultraEpisode = ultra,
-            servers = playServers(detail, card, prefAudio),
             audio = prefAudio.ifEmpty { null },
             subtitle = prefSubtitle.ifEmpty { null },
         )
