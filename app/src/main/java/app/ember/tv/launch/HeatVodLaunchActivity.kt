@@ -161,6 +161,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
         var last: HeatVodReady.Start? = null
         var splashText: String? = null
         var splashTextAt = 0L
+        var splashStartAt = 0L
         var restarts = 0
         val poll = object : Runnable {
             override fun run() {
@@ -182,22 +183,34 @@ class HeatVodLaunchActivity : ComponentActivity() {
                     // for minutes), and it needs restarting. Only while the
                     // autopilot can see the line and press BACK for us.
                     val text = status.splashText
-                    if (now == HeatVodReady.Start.Splashing && text != null) {
+                    if (now == HeatVodReady.Start.Splashing) {
                         val at = System.currentTimeMillis()
-                        if (text != splashText) {
-                            splashText = text
-                            splashTextAt = at
-                            Log.i(TAG, "Heat VOD's splash: \"$text\"")
-                        } else if (splashTextAt > 0 && at - splashTextAt >= SPLASH_HANG_MS &&
-                            restarts < MAX_SPLASH_RESTARTS && UltraAutopilot.canAbort()
-                        ) {
-                            Log.w(TAG, "Heat VOD has sat on \"$text\" for ${(at - splashTextAt) / 1000}s: restarting it")
+                        if (splashStartAt == 0L) splashStartAt = at
+                        val hangMs = if (text == "Iterative Transmission") SPLASH_HANG_FAST_MS else SPLASH_HANG_MS
+                        var shouldRestart = false
+                        var hangFor = 0L
+                        if (text != null) {
+                            if (text != splashText) {
+                                splashText = text
+                                splashTextAt = at
+                                Log.i(TAG, "Heat VOD's splash: \"$text\"")
+                            } else if (splashTextAt > 0 && at - splashTextAt >= hangMs) {
+                                shouldRestart = true
+                                hangFor = at - splashTextAt
+                            }
+                        } else if (splashStartAt > 0 && at - splashStartAt >= SPLASH_HANG_FALLBACK_MS) {
+                            shouldRestart = true
+                            hangFor = at - splashStartAt
+                        }
+                        if (shouldRestart && restarts < MAX_SPLASH_RESTARTS && UltraAutopilot.canAbort()) {
+                            Log.w(TAG, "Heat VOD has sat on \"${text ?: "its splash"}\" for ${hangFor / 1000}s: restarting it")
                             val stopped = UltraAutopilot.abortHeatVod()
                             Log.i(TAG, "stopped the stuck splash: $stopped")
                             if (stopped) {
                                 restarts++
                                 splashText = null
                                 splashTextAt = 0
+                                splashStartAt = 0
                                 handler.postDelayed({
                                     if (this@HeatVodLaunchActivity.isFinishing ||
                                         active !== this@HeatVodLaunchActivity
@@ -218,6 +231,10 @@ class HeatVodLaunchActivity : ComponentActivity() {
                                 splashTextAt = at
                             }
                         }
+                    } else {
+                        splashStartAt = 0
+                        splashText = null
+                        splashTextAt = 0
                     }
                     when {
                         now == HeatVodReady.Start.Ready -> {
@@ -335,7 +352,9 @@ class HeatVodLaunchActivity : ComponentActivity() {
          */
         private const val WATCHED_MAX_WAIT_MS = 8_500L
         /** A splash that hasn't changed its status line for this long has hung. */
-        private const val SPLASH_HANG_MS = 20_000L
+        private const val SPLASH_HANG_MS = 10_000L
+        private const val SPLASH_HANG_FAST_MS = 5_000L
+        private const val SPLASH_HANG_FALLBACK_MS = 20_000L
         /** After BACK stops it: time for its process to go before starting it again. */
         private const val RESTART_PAUSE_MS = 1_500L
         /** Automatic restarts per launch: a second hang is the person's to retry. */
