@@ -164,6 +164,9 @@ class Api(
 
     // ---- lists -------------------------------------------------------------
 
+    /** The homepage strip: Continue watching, then Trending, then New. */
+    suspend fun home(): HomeShelves = get("/api/home")
+
     suspend fun lists(): List<WatchList> = get<ListsResponse>("/api/lists").lists
 
     suspend fun listTitles(listId: Int): List<Card> = get<TitlesResponse>("/api/lists/$listId/titles").titles

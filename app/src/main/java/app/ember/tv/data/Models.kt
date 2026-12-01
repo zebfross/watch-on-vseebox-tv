@@ -261,6 +261,21 @@ data class LiveNowResponse(
 @Serializable
 data class FavoriteChannels(val channels: List<String> = emptyList())
 
+/** GET /api/home: the homepage strip (server/home.gleam). Continue first,
+ *  then Trending, then New; [ShelfItem.play] is for the site's Play on TV. */
+@Serializable
+data class HomeShelves(val shelves: List<Shelf> = emptyList())
+
+@Serializable
+data class Shelf(
+    val kind: String = "",
+    val title: String = "",
+    val items: List<ShelfItem> = emptyList(),
+)
+
+@Serializable
+data class ShelfItem(val card: Card, val caption: String? = null)
+
 /** GET/PUT /api/watched/show/<id>[/<season>/<episode>]: the episodes the
  *  account has started, the last first (server/watched.gleam). */
 @Serializable

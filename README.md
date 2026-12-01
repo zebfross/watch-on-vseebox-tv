@@ -43,8 +43,25 @@ Two flavours:
 - `sideload`, the one on the website: updates itself, has the autopilot.
 - `play`, for Google Play, whose policies allow neither.
 
-`-PemberTestCopy` builds a test copy (`app.ember.tv.test`) that installs beside
-the real app, without touching it.
+### The box has two packages
+
+- **`app.ember.tv`** — the real app: production server, signed into the
+  household's account. Only releases go here (`scripts/release_tv.sh` in the
+  site repo).
+- **`app.ember.tv.test`** — the test copy ("Watch on vSeeBox (test)"), built
+  with `-PemberTestCopy`: its own package, TV name, API key and no
+  self-updates, so trying a build never touches the real app or signs it out.
+
+Build and install the test copy with the site repo's helper (debug-signed,
+pointed at the local dev server unless `EMBER_API` says otherwise):
+
+    scripts/install_tv_test.sh
+    EMBER_API=http://192.168.2.45:8090 scripts/install_tv_test.sh
+    make tv-test                       # same, from the site repo
+
+The helper checks the APK really is `app.ember.tv.test` before installing and
+never installs over `app.ember.tv`. Don't `adb install` a local build over the
+real app: it replaces the household's app and points it at your test server.
 
 Release builds are signed with the key named in your
 `~/.gradle/gradle.properties` (`emberKeystore`, `emberKeystorePassword`,

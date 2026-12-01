@@ -12,7 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -84,6 +88,10 @@ data class SearchState(
     val facets: Facets = Facets(),
     val loading: Boolean = false,
     val lists: List<WatchList> = emptyList(),
+    /** The homepage strip: Continue first, then Trending, then New (server/home.gleam). */
+    val forYou: List<Card> = emptyList(),
+    /** No search or filter yet: the strip belongs to the start state. */
+    val home: Boolean = true,
     val message: String? = null,
 )
 
@@ -100,12 +108,27 @@ class SearchViewModel(private val api: Api, initial: Filters = Filters()) : View
         // default filters, if any.
         run("", immediate = true)
         loadLists()
+        loadForYou()
     }
 
     /** Search again as it is (after signing in or out, which changes results). */
     fun reload() {
         run(_state.value.query, immediate = true)
         loadLists()
+        loadForYou()
+    }
+
+    /** One row: Continue watching first, then what's trending and new. */
+    fun loadForYou() {
+        viewModelScope.launch {
+            runCatching { api.home() }.onSuccess { home ->
+                val cards =
+                    home.shelves
+                        .flatMap { shelf -> shelf.items.map { it.card } }
+                        .distinctBy { it.key }
+                _state.update { it.copy(forYou = cards) }
+            }
+        }
     }
 
     fun loadLists() {
@@ -124,14 +147,14 @@ class SearchViewModel(private val api: Api, initial: Filters = Filters()) : View
 
     fun setQuery(q: String) {
         touched = true
-        _state.update { it.copy(query = q) }
+        _state.update { it.copy(query = q, home = false) }
         run(q, immediate = false)
     }
 
     /** New filters: search again at once (the pickers apply each change as it's made). */
     fun setFilters(f: Filters) {
         touched = true
-        _state.update { it.copy(filters = f) }
+        _state.update { it.copy(filters = f, home = false) }
         run(_state.value.query, immediate = true)
     }
 
@@ -221,9 +244,20 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         }
     }
     val requesters = remember { HashMap<String, FocusRequester>() }
+    val showForYou = state.home && state.forYou.isNotEmpty()
+    // Full-width items before the results (the For you strip, then the
+    // results label), so the grid's own indices are offset by them.
+    val headers = if (showForYou) 2 else 1
+    val resultsLabel = when {
+        state.loading && state.results.isEmpty() -> "Searching…"
+        state.query.isBlank() && state.filters.count == 0 && state.filters.sort == null -> "Most popular"
+        state.total == 1 -> "1 title"
+        else -> "%,d titles".format(state.total)
+    }
     fun moveVertically(from: Int, down: Boolean): Boolean {
         val info = grid.layoutInfo
-        val here = info.visibleItemsInfo.firstOrNull { it.index == from } ?: return false
+        val here = info.visibleItemsInfo.firstOrNull { it.index == from + headers }
+            ?: return false
         val columns = info.visibleItemsInfo.count { it.row == here.row }
             .coerceAtLeast(info.visibleItemsInfo.count { it.row == info.visibleItemsInfo.first().row })
         val target = if (down) {
@@ -234,7 +268,24 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         } else {
             from - columns
         }
-        if (target < 0) return false  // the top row: up to the filters, as before
+        if (target < 0) {
+            // The top row: up to the "For you" strip when it's there,
+            // otherwise to the filters, as before. The strip is a header in
+            // this same list, so scroll it into view before focusing.
+            if (showForYou) {
+                scope.launch {
+                    grid.scrollToItem(0)
+                    repeat(10) {
+                        withFrameNanos { }
+                        if (runCatching { contentFocus.requestFocus() }.isSuccess) {
+                            return@launch
+                        }
+                    }
+                }
+                return true
+            }
+            return false
+        }
         val key = state.results[target].key
         scope.launch {
             if (info.visibleItemsInfo.none { it.index == target }) {
@@ -248,8 +299,8 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         return true
     }
     Column(
-        Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxSize().padding(start = 32.dp, end = 40.dp, top = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Home", style = EmberType.headlineXl, color = Ember.onSurface)
         EmberTextField(
@@ -262,15 +313,6 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
                 .focusProperties { down = if (firstChipShown) firstChip else FocusRequester.Default },
         )
         FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onFirstChipShown = { firstChipShown = it }, onOpen = { picker = it }, onChange = vm::setFilters)
-        SectionLabel(
-            when {
-                state.loading && state.results.isEmpty() -> "Searching…"
-                state.query.isBlank() && state.filters.count == 0 && state.filters.sort == null -> "Most popular"
-                state.total == 1 -> "1 title"
-                else -> "%,d titles".format(state.total)
-            },
-            icon = Icons.SEARCH,
-        )
         Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(124.dp),
@@ -280,6 +322,32 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             state = grid,
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (showForYou) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel("For you", icon = Icons.RATING)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(start = 4.dp, end = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            itemsIndexed(state.forYou, key = { _, c -> c.key }) { i, card ->
+                                TitleCard(
+                                    card,
+                                    onClick = { onOpen(card) },
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .then(if (i == 0) Modifier.focusRequester(contentFocus) else Modifier)
+                                        .focusProperties { down = firstResult },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SectionLabel(resultsLabel, icon = Icons.SEARCH)
+            }
             itemsIndexed(state.results, key = { _, c -> c.key }) { i, card ->
                 val requester = remember(card.key) { FocusRequester().also { requesters[card.key] = it } }
                 TitleCard(card, onClick = { onOpen(card) }, showRt = state.filters.sort == "rt", modifier = Modifier
@@ -292,7 +360,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
                     }
                     .focusRequester(requester)
                     .then(if (i == 0) Modifier.focusRequester(firstResult) else Modifier)
-                    .then(if (i == lastFocused.coerceAtMost(state.results.size - 1)) Modifier.focusRequester(contentFocus) else Modifier)
+                    .then(if (!showForYou && i == lastFocused.coerceAtMost(state.results.size - 1)) Modifier.focusRequester(contentFocus) else Modifier)
                     .onFocusChanged { if (it.isFocused) lastFocused = i })
                 // Near the end of what's loaded: fetch the next page.
                 if (i >= state.results.size - 12) LaunchedEffect(state.results.size) { vm.loadMore() }
