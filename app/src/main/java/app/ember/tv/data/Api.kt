@@ -79,8 +79,15 @@ class Api(
         session.save(token, email)
     }
 
-    /** The name this TV goes by on the approval page and as its API key. */
-    val deviceName: String get() = "${BuildConfig.APP_NAME} TV (${Build.MODEL}${BuildConfig.DEVICE_SUFFIX})".take(60)
+    /**
+     * The name this TV goes by on the approval page and as its API key.
+     * Signing in replaces the account's key of the same name, so the box's
+     * own tag is in it: two boxes of one model are two TVs.
+     */
+    val deviceName: String get() = "${BuildConfig.APP_NAME} TV (${Build.MODEL.take(24)}${BuildConfig.DEVICE_SUFFIX}, ${session.boxTag})"
+
+    /** How the website lists this TV (the part of [deviceName] in brackets). */
+    val shortDeviceName: String get() = deviceName.substringAfter(" TV (").removeSuffix(")")
 
     /** Start signing in from a phone: a code and QR link to show. */
     suspend fun startPairing(): Pairing = withContext(Dispatchers.IO) {

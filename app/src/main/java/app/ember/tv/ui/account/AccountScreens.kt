@@ -286,6 +286,7 @@ fun SettingsScreen(api: Api, session: Session, contentFocus: FocusRequester, onS
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row("Account", email ?: "Not signed in")
+                if (email != null) Row("This TV", api.shortDeviceName)
                 Row("Server", siteHost)
                 Row("Version", BuildConfig.VERSION_NAME)
             }
