@@ -106,16 +106,18 @@ private fun openIn(
         if (WatchLauncher.openInHeatVod(context, card, episode, servers, chosenServer, audio, subtitle)) null
         else "Heat VOD isn't installed on this box."
     WatchApp.VodUltra -> {
-        // With the autopilot on, it searches and presses Play in VOD Ultra,
-        // then puts the player on the chosen audio track and subtitle.
-        val autopilot = UltraAutopilot.isEnabled(context)
+        // With the autopilot on and connected, it searches and presses Play in
+        // VOD Ultra, then puts the player on the chosen audio track and
+        // subtitle. The switch can be on with the service dead: then it can't,
+        // and the message mustn't promise it.
+        val autopilot = UltraAutopilot.isEnabled(context) && UltraAutopilot.isRunning()
         if (autopilot) UltraAutopilot.request(card.title, ultraEpisode, audio, subtitle)
         val ep = ultraEpisode?.let { " season ${it.first}, episode ${it.second} of" }.orEmpty()
         when {
             !WatchLauncher.openVodUltra(context, fresh = autopilot) -> "VOD Ultra isn't installed on this box."
             autopilot && ultraEpisode != null -> "VOD Ultra is opening: the autopilot will find$ep \"${card.title}\" and play it."
             autopilot -> "VOD Ultra is opening: the autopilot will find \"${card.title}\" and press Play."
-            else -> "VOD Ultra is opening: search for$ep \"${card.title}\" there."
+            else -> "VOD Ultra is opening: the autopilot isn't running, so search for$ep \"${card.title}\" there."
         }
     }
 }

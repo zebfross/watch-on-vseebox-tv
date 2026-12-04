@@ -901,6 +901,13 @@ class UltraAutopilot : AccessibilityService() {
             return on.split(':').any { it.equals(me, ignoreCase = true) }
         }
 
+        /**
+         * Whether the service is connected right now. The switch can be on with
+         * it dead (the system unbinds it, or a "cleaner" app turns it off):
+         * then nothing will press the buttons, so the caller must not promise it.
+         */
+        fun isRunning(): Boolean = instance != null
+
         /** Play [title] in VOD Ultra once it's on screen (call, then open VOD
          *  Ultra); with [episode] (season to episode), that episode of it.
          *  [audio] and [subtitle]: language codes to put the player on once

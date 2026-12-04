@@ -22,6 +22,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Text
 import app.ember.tv.BuildConfig
+import app.ember.tv.R
 import app.ember.tv.launch.AutopilotSetup
 import app.ember.tv.ui.components.ButtonKind
 import app.ember.tv.ui.components.EmberButton
@@ -73,8 +74,19 @@ private fun currentStep(context: Context): AutopilotStep = when {
 fun AutopilotSteps(focus: FocusRequester? = null, onOn: () -> Unit = {}, extraButtons: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     var step by remember { mutableStateOf(currentStep(context)) }
+    // Whether this box has an Accessibility screen Ember can open itself.
+    // False: the button opens the Settings app instead, and the text says
+    // where to look (an Android 11 box answered the accessibility Intents
+    // with Android TV's stub: "You don't have an app that can do this").
+    var direct by remember { mutableStateOf(AutopilotSetup.hasAccessibilityScreen(context)) }
+    // Where the button got to, once pressed (null until then).
+    var opened by remember { mutableStateOf<AutopilotSetup.SwitchScreen?>(null) }
+    // Whether the button has been pressed. Back here with it still off after
+    // a press means that screen didn't open: some boxes answer with Android
+    // TV's stub ("You don't have an app that can do this"), so say how to
+    // turn it on by hand.
+    var pressed by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    var noScreen by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refresh++ }
@@ -83,8 +95,11 @@ fun AutopilotSteps(focus: FocusRequester? = null, onOn: () -> Unit = {}, extraBu
     }
     LaunchedEffect(refresh) {
         step = currentStep(context)
+        direct = AutopilotSetup.hasAccessibilityScreen(context)
         if (step == AutopilotStep.On) onOn()
     }
+    val label = context.getString(R.string.autopilot_label)
+    val where = "Settings → Device Preferences → Accessibility → \"$label\""
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             when (step) {
@@ -95,18 +110,38 @@ fun AutopilotSteps(focus: FocusRequester? = null, onOn: () -> Unit = {}, extraBu
                     "Android won't let it be turned on here: this copy of the app was installed from a downloaded file. " +
                         "Install it again with ${BuildConfig.APP_NAME} Installer: open Downloader and type ${AutopilotSetup.INSTALLER_CODE}. " +
                         "It replaces this copy (sign in again afterwards), and then the setting works."
-                AutopilotStep.TurnOn -> "Turn on \"${BuildConfig.APP_NAME} autopilot\" (choose Enable, then OK), then press BACK."
+                AutopilotStep.TurnOn -> if (direct) {
+                    "Turn on \"$label\" (choose Enable, then OK), then press BACK."
+                } else {
+                    "This box doesn't open the Accessibility screen from apps, so look in $where by hand. " +
+                        "If there's no Accessibility there, this box's Android doesn't include it: VOD Ultra titles " +
+                        "then can't be started for you, and Ember just opens VOD Ultra to search in."
+                }
             },
             style = EmberType.bodyMd,
             color = if (step == AutopilotStep.On) Ember.primary else Ember.onSurface,
         )
-        if (noScreen) Text(
-            "This box doesn't open that screen directly. Look in Settings → Accessibility → ${BuildConfig.APP_NAME} autopilot.",
+        val manual = pressed || opened == AutopilotSetup.SwitchScreen.None ||
+            (opened == AutopilotSetup.SwitchScreen.Settings && direct)
+        if (step == AutopilotStep.TurnOn && manual) Text(
+            when {
+                opened == AutopilotSetup.SwitchScreen.None ->
+                    "Nothing opened that could show it. Look in $where by hand: if this box has no Accessibility there, its Android doesn't include it."
+                opened == AutopilotSetup.SwitchScreen.Settings ->
+                    "This box opened Settings instead: look in $where."
+                // Pressed it and came back with the autopilot still off: the
+                // screen didn't open (Android TV's stub says "You don't have
+                // an app that can do this"), so give the way in by hand.
+                else ->
+                    "Not on yet. If that said \"You don't have an app that can do this\", turn it on by hand: " +
+                        "$where → Enable → OK, then press BACK."
+            },
             style = EmberType.bodySm, color = Ember.outline,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (step == AutopilotStep.TurnOn) EmberButton("Open the setting", {
-                noScreen = !AutopilotSetup.openSwitch(context)
+            if (step == AutopilotStep.TurnOn) EmberButton(if (direct) "Open the setting" else "Open Settings", {
+                pressed = true
+                opened = AutopilotSetup.openSwitch(context)
                 refresh++
             }, if (focus != null) Modifier.focusRequester(focus) else Modifier, icon = Icons.OPEN)
             extraButtons()

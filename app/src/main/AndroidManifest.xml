@@ -38,6 +38,23 @@
         <package android:name="com.google.liveultraplus" />
         <package android:name="app.ember.installer" />
         <package android:name="com.esaba.downloader" />
+        <!-- Turning on the autopilot (launch/AutopilotSetup.kt): which screen
+             answers differs by box, so it asks before starting, and looks for
+             the screen among the settings app's activities when none does. -->
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_DETAILS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_TV_OEM_LINK" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <package android:name="com.android.tv.settings" />
+        <package android:name="com.android.settings" />
     </queries>
 
     <application

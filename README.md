@@ -94,6 +94,16 @@ autopilot run.
   autopilot (`launch/UltraAutopilot.kt`, `LiveTuner.kt`) finds the title or
   types the channel number on screen. Without it, the app opens them and says
   what to press.
+- **Turning the autopilot on** (`launch/AutopilotSetup.kt`): Android only lets
+  the person flip an accessibility service's switch. Boxes differ in which
+  screen answers for it, and some have no Accessibility screen at all: those
+  answer with Android TV's framework stub, which only says "You don't have an
+  app that can do this". The app checks who would answer (and skips the stub),
+  tries Android TV's own action, then the settings app's own Accessibility
+  activity, and finally the Settings app, telling the person where to look
+  when it can't open the screen directly. If a press still leaves it off, the
+  prompt gives the way in by hand: Settings → Device Preferences →
+  Accessibility → "Watch on vSeeBox autopilot" → Enable → OK.
 - **Play on TV and reminders** (`launch/PlayListener.kt`,
   `LiveReminders.kt`): a foreground service, started at boot and after
   updates, holds a long-polling request to the site for titles sent from the

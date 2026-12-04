@@ -53,6 +53,10 @@ object Diagnostics {
         val me = context.packageName
         val autopilotOn = runCatching { UltraAutopilot.isEnabled(context) }.getOrDefault(false)
         val restricted = runCatching { AutopilotSetup.restricted(context) }.getOrNull()
+        // False: the box's Android has no Accessibility screen an app can open
+        // (its settings Intents land on Android TV's stub), so the autopilot
+        // can't be turned on there.
+        val hasAccessibilityScreen = runCatching { AutopilotSetup.hasAccessibilityScreen(context) }.getOrNull()
         val services = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val install = installSource(pm, me)
         val versions = apps.associate { (name, pkg) -> name to versionOf(pm, pkg) }
@@ -83,8 +87,11 @@ object Diagnostics {
             putJsonObject("autopilot") {
                 put("in_this_build", BuildConfig.AUTOPILOT)
                 put("on", autopilotOn)
+                // On but not connected: the switch is on, yet nothing can act.
+                put("running", UltraAutopilot.isRunning())
                 // Android's "restricted settings": null where it doesn't apply.
                 put("restricted", restricted?.toString() ?: "n/a")
+                put("accessibility_screen", hasAccessibilityScreen?.toString() ?: "n/a")
                 put("accessibility_enabled", Settings.Secure.getString(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED).orEmpty())
                 // Every switched-on accessibility service: another one (a
                 // "cleaner") can be what turns ours off.
@@ -105,6 +112,7 @@ object Diagnostics {
             "installed by ${install["installer"] ?: "?"}" + (install["source"]?.let { " ($it)" } ?: ""),
             "autopilot " + (if (autopilotOn) "on" else "off") +
                 (if (restricted == true) ", RESTRICTED" else "") +
+                (if (hasAccessibilityScreen == false) ", no accessibility screen" else "") +
                 ", other services: " + services.split(':').filter { it.isNotBlank() && !it.startsWith(me) }
                     .joinToString(", ") { it.substringBefore('/') }.ifEmpty { "none" },
             versions.entries.filter { it.value != "not installed" }.joinToString(", ") { "${it.key} ${it.value}" },
