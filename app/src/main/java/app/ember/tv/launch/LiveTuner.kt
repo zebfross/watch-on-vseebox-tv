@@ -33,16 +33,19 @@ import android.widget.Toast
  */
 object LiveTuner {
     const val HEAT_LIVE = "com.google.heatlive"
+    /** The same app as Heat Live underneath (4.7.8), with the same channels and numbers. */
+    const val HEAT_LIVE_BACKUP = "com.google.heatlivebackup"
     const val LIVE_ULTRA = "com.google.liveultra"
     const val LIVE_ULTRA_PLUS = "com.google.liveultraplus"
 
     /**
-     * The apps it can tune. Live Ultra and Live Ultra+ (5.8.1, tried
-     * 2026-11-23) are the same app as Heat Live 6.0.2 underneath: the same
-     * channel list, Search tab, search screen and keys, with the player as
-     * `playerMain` rather than `focus_catcher`.
+     * The apps it can tune. Heat Live and Backup by Heat share the UI (the
+     * backup is the same app, 4.7.8); Live Ultra and Live Ultra+ (5.8.1,
+     * tried 2026-11-23) are the same app as Heat Live 6.0.2 underneath: the
+     * same channel list, Search tab, search screen and keys, with the player
+     * as `playerMain` rather than `focus_catcher`.
      */
-    val TUNABLE = setOf(HEAT_LIVE, LIVE_ULTRA, LIVE_ULTRA_PLUS)
+    val TUNABLE = setOf(HEAT_LIVE, HEAT_LIVE_BACKUP, LIVE_ULTRA, LIVE_ULTRA_PLUS)
     const val TIMEOUT_MS = 40_000L
 
     enum class Result { Tuned, NotFound, TimedOut, Unsupported }

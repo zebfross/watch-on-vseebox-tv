@@ -20,8 +20,8 @@ import android.widget.Toast
  * Ember opens the app and tells the viewer which number to press.
  * (Decompiled Backup by Heat 4.7.8 and Heat Live 6.0.2, 2026-11-20: both
  * work this way. The numbers in our guide are Heat Live's; Backup's match.)
- * With the website build's autopilot on, Heat Live is tuned for them
- * (LiveTuner).
+ * With the website build's autopilot on, Heat Live or Backup is tuned for
+ * them (LiveTuner).
  */
 object LiveLauncher {
     /** [splash]: its launcher activity, for when the package manager won't hand us a launch intent. */
@@ -113,9 +113,9 @@ object LiveLauncher {
             )
             // A plain text toast still shows over the other app once it's in front.
             if (number != null) {
-                // The website build's autopilot tunes Heat Live itself
-                // (LiveTuner); otherwise, or if it can't, the person presses
-                // the number.
+                // The website build's autopilot tunes Heat Live (or Backup)
+                // itself; otherwise, or if it can't, the person presses the
+                // number.
                 val auto = app.pkg in LiveTuner.TUNABLE && name != null && LiveTuner.supported() &&
                     UltraAutopilot.requestTune(number, name, app.pkg)
                 // With the autopilot, its own label says what's happening.
