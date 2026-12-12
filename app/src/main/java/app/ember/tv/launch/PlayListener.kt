@@ -116,7 +116,14 @@ class PlayListenerService : Service() {
             return
         }
         // Its own app: Heat Live (or Backup), or the Live Ultra app it's on.
-        val liveApp = LiveLauncher.appsFor(this, channel.app).firstOrNull()
+        // With the autopilot running, prefer an app it can tune: Heat Live
+        // over Backup by Heat, whose channel list has no Search. Backup is
+        // only used when Heat Live isn't installed (or the autopilot is off).
+        val apps = LiveLauncher.appsFor(this, channel.app)
+        val liveApp =
+            (if (LiveTuner.supported() && UltraAutopilot.isRunning()) {
+                apps.firstOrNull { it.pkg in LiveTuner.TUNABLE }
+            } else null) ?: apps.firstOrNull()
         if (liveApp == null) {
             Toast.makeText(this, "Install ${LiveLauncher.needed(channel.app)} to watch ${channel.name}.", Toast.LENGTH_LONG).show()
             return
