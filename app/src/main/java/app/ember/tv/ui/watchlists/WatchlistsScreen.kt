@@ -54,9 +54,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import app.ember.tv.data.Api
 import app.ember.tv.data.Card
 import app.ember.tv.data.TitleDetail
 import app.ember.tv.data.WatchList
+import app.ember.tv.data.WatchedEpisodes
+import app.ember.tv.launch.EpisodeLaunch
+import app.ember.tv.launch.UltraAutopilot
 import app.ember.tv.ui.WatchApp
 import app.ember.tv.ui.components.ButtonKind
 import app.ember.tv.ui.components.Chip
@@ -95,9 +99,10 @@ private sealed interface Prompt {
 
 /** Watchlists & My Lists: switch lists, see what's in one, and watch from it. */
 @Composable
-fun WatchlistsScreen(vm: WatchlistsViewModel, onAddTitles: () -> Unit, contentFocus: FocusRequester, onOpen: (Card) -> Unit) {
+fun WatchlistsScreen(vm: WatchlistsViewModel, api: Api, onAddTitles: () -> Unit, contentFocus: FocusRequester, onOpen: (Card) -> Unit) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf<Prompt?>(null) }
 
     LaunchedEffect(state.message) {
@@ -118,7 +123,33 @@ fun WatchlistsScreen(vm: WatchlistsViewModel, onAddTitles: () -> Unit, contentFo
                 contentFocus = contentFocus,
                 onSelectList = vm::select,
                 onFocusTitle = vm::focus,
-                onWatch = { card, app -> watch(context, card, app)?.let(vm::say) },
+                onWatch = { card, app ->
+                    // A show resumes at the episode after the last one started,
+                    // as its title page's Watch button does.
+                    scope.launch {
+                        val seasons =
+                            if (card.isShow) runCatching { api.episodes(card) }.getOrDefault(emptyList())
+                            else emptyList()
+                        val watched =
+                            if (card.isShow) WatchedEpisodes.load(context, api, card, signedIn = true)
+                            else emptyMap()
+                        val pair = WatchedEpisodes.upNext(seasons, watched)
+                        val season = pair?.let { (s, _) -> seasons.firstOrNull { it.number == s } }
+                        val episode = pair?.let { (_, e) -> season?.episodes?.firstOrNull { it.episode == e } }
+                        val launch =
+                            if (app == WatchApp.HeatVod && season != null && episode != null && "heatvod" in season.sources)
+                                EpisodeLaunch.of(season, episode)
+                            else null
+                        val ultra =
+                            if (app == WatchApp.VodUltra && pair != null && season != null &&
+                                season.sources.any { it != "heatvod" } && UltraAutopilot.isEnabled(context)
+                            ) pair else null
+                        if (season != null && episode != null) {
+                            WatchedEpisodes.mark(context, api, card, season.number, episode.episode, signedIn = true)
+                        }
+                        watch(context, card, app, episode = launch, ultraEpisode = ultra)?.let(vm::say)
+                    }
+                },
                 onOpen = onOpen,
                 onPrompt = { prompt = it },
                 onAddTitles = onAddTitles,

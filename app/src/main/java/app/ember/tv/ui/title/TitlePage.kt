@@ -161,6 +161,31 @@ fun TitlePage(
             audio = prefAudio.ifEmpty { null },
             subtitle = prefSubtitle.ifEmpty { null },
         )
+
+    /**
+     * The page's Watch buttons: for a show, the episode after the last one
+     * started (upNext), not the show's page. The episode list below still
+     * lets them pick another one. When there's no next episode, or Heat VOD
+     * has no id for it yet, this is the old behavior: the show opens.
+     */
+    fun startShow(app: WatchApp): String? {
+        val pair = upNext
+        if (!card.isShow || pair == null) return start(app)
+        val season = seasons.firstOrNull { it.number == pair.first }
+        val episode = season?.episodes?.firstOrNull { it.episode == pair.second }
+        if (season == null || episode == null) return start(app)
+        // Pressing Watch on the show starts this episode: count it as watched
+        // now, as an episode row's OK does, so the next visit resumes after it.
+        WatchedEpisodes.mark(context, api, card, season.number, episode.episode, signedIn)
+        watched = watched + ((season.number to episode.episode) to System.currentTimeMillis())
+        return when {
+            app == WatchApp.HeatVod && "heatvod" in season.sources ->
+                start(app, EpisodeLaunch.of(season, episode))
+            app == WatchApp.VodUltra && ultraEpisodes && season.sources.any { it != "heatvod" } ->
+                start(app, ultra = pair)
+            else -> start(app)
+        }
+    }
     LaunchedEffect(card.key, signedIn) {
         if (card.isShow) {
             watched = WatchedEpisodes.load(context, api, card, signedIn)
@@ -265,7 +290,7 @@ fun TitlePage(
                                     EmberButton(
                                         // "Watch on" only when there's one: two long buttons and Save don't fit.
                                         label = (if (apps.size == 1) "Watch on " else "") + app.label + (quality?.let { " · $it" } ?: ""),
-                                        onClick = { say(start(app)) },
+                                        onClick = { say(startShow(app)) },
                                         modifier = (if (i == 0) Modifier.focusRequester(firstButton) else Modifier).then(endOfPage),
                                         icon = if (i == 0) Icons.PLAY else Icons.OPEN,
                                         kind = if (i == 0) ButtonKind.Primary else ButtonKind.Secondary,

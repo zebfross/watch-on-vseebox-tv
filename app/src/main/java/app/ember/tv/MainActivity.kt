@@ -187,7 +187,7 @@ private fun Main(app: EmberApp) {
                 "Your lists",
                 "Sign in to keep watchlists, the same ones as on the website.",
                 contentFocus, onSignIn = { signingIn = true },
-            ) else WatchlistsScreen(watchlists, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
+            ) else WatchlistsScreen(watchlists, app.api, onAddTitles = { search.loadLists(); screen = Screen.Home }, contentFocus = contentFocus, onOpen = { openTitle = it })
             Screen.Home -> SearchScreen(search, contentFocus, onOpen = { openTitle = it })
             Screen.Live -> LiveScreen(live, contentFocus)
             Screen.Settings -> SettingsScreen(app.api, app.session, contentFocus, onSignIn = { signingIn = true })
