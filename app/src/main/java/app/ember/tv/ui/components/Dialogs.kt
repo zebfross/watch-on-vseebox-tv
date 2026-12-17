@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -30,6 +31,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -45,7 +47,12 @@ import app.ember.tv.ui.theme.EmberType
 
 /** A centred panel over a dimmed screen; BACK closes it. */
 @Composable
-fun EmberDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun EmberDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    initialFocus: FocusRequester? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.width(440.dp).background(Ember.surfaceContainer, Rounded).border(1.dp, Ember.outlineVariant, Rounded).padding(24.dp),
@@ -53,6 +60,26 @@ fun EmberDialog(title: String, onDismiss: () -> Unit, content: @Composable Colum
         ) {
             Text(title, style = EmberType.headlineMd, color = Ember.onSurface)
             content()
+        }
+        if (initialFocus != null) FocusWhenWindowFocused(initialFocus)
+    }
+}
+
+/**
+ * Focus [focus] once the dialog's window has focus. The dialog subcomposes
+ * in its own window, which takes focus a frame or two after it first
+ * appears; a request made before then is dropped, leaving the remote with
+ * nothing focused, so the arrows have nowhere to move from.
+ */
+@Composable
+private fun FocusWhenWindowFocused(focus: FocusRequester) {
+    val view = LocalView.current
+    LaunchedEffect(focus) {
+        repeat(60) {
+            withFrameNanos { }
+            if (view.hasWindowFocus() && runCatching { focus.requestFocus() }.isSuccess) {
+                return@LaunchedEffect
+            }
         }
     }
 }
@@ -124,25 +151,23 @@ fun TextInputDialog(
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     val submit = { if (text.isNotBlank()) onConfirm(text.trim().take(60)) }
-    EmberDialog(title, onDismiss) {
+    EmberDialog(title, onDismiss, initialFocus = focus) {
         EmberTextField(text, { text = it.take(60) }, placeholder, Modifier.fillMaxWidth().focusRequester(focus), onSubmit = submit)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             EmberButton(confirm, submit, kind = ButtonKind.Primary)
             EmberButton("Cancel", onDismiss)
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 @Composable
 fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
-    EmberDialog(title, onDismiss) {
+    EmberDialog(title, onDismiss, initialFocus = focus) {
         Text(body, style = EmberType.bodyMd, color = Ember.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             EmberButton("Cancel", onDismiss, Modifier.focusRequester(focus))
             EmberButton(confirm, onConfirm, kind = ButtonKind.Danger, icon = Icons.DELETE)
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 }
