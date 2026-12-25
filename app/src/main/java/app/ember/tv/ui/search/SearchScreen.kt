@@ -211,10 +211,6 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
     var picker by remember { mutableStateOf<FilterPicker?>(null) }
     val firstResult = remember { FocusRequester() }
     val firstChip = remember { FocusRequester() }
-    // The Type chip is in a lazy row: scrolled off to the right it isn't
-    // there, and sending focus to it then crashes the app. Down from the
-    // search box goes to it only while it's shown.
-    var firstChipShown by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         state.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
@@ -253,6 +249,27 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         state.query.isBlank() && state.filters.count == 0 && state.filters.sort == null -> "Most popular"
         state.total == 1 -> "1 title"
         else -> "%,d titles".format(state.total)
+    }
+    // Down from the For you strip: bring the first result into view and focus
+    // it once it exists. This used to be a custom focus target pointing at
+    // firstResult; while results were loading or empty (or the first row
+    // wasn't composed) that target wasn't attached, and pressing Down threw.
+    fun focusFirstResult(): Boolean {
+        if (state.results.isEmpty()) return true
+        scope.launch {
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { firstResult.requestFocus() }.isSuccess) return@launch
+            }
+            // Not composed yet (the For you strip fills the viewport): bring
+            // it in, then focus it once it's there.
+            grid.scrollToItem(headers)
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { firstResult.requestFocus() }.isSuccess) return@launch
+            }
+        }
+        return true
     }
     fun moveVertically(from: Int, down: Boolean): Boolean {
         val info = grid.layoutInfo
@@ -309,10 +326,10 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             placeholder = "Titles or cast, e.g. dune, denzel",
             imeAction = ImeAction.Search,
             modifier = Modifier.fillMaxWidth()
-                // DOWN goes to the first result, not whichever is below the middle of the box.
-                .focusProperties { down = if (firstChipShown) firstChip else FocusRequester.Default },
+                // DOWN goes to the first chip, not whichever is below the middle of the box.
+                .focusProperties { down = firstChip },
         )
-        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onFirstChipShown = { firstChipShown = it }, onOpen = { picker = it }, onChange = vm::setFilters)
+        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onOpen = { picker = it }, onChange = vm::setFilters)
         Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(124.dp),
@@ -337,8 +354,10 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
                                     onClick = { onOpen(card) },
                                     modifier = Modifier
                                         .width(96.dp)
-                                        .then(if (i == 0) Modifier.focusRequester(contentFocus) else Modifier)
-                                        .focusProperties { down = firstResult },
+                                        .onPreviewKeyEvent { e ->
+                                            e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusFirstResult()
+                                        }
+                                        .then(if (i == 0) Modifier.focusRequester(contentFocus) else Modifier),
                                 )
                             }
                         }

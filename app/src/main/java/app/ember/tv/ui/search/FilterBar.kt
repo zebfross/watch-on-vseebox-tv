@@ -1,21 +1,20 @@
 package app.ember.tv.ui.search
 
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,7 +38,7 @@ import app.ember.tv.ui.components.EmberDialog
 import app.ember.tv.ui.components.EmberSurface
 import app.ember.tv.ui.theme.Ember
 import app.ember.tv.ui.theme.EmberType
-import java.time.Year
+import java.util.Calendar
 
 /** Which picker is open. */
 enum class FilterPicker { Type, Sort, Genres, Language, Service, Network, Year, Ratings }
@@ -53,7 +52,6 @@ fun FilterBar(
     filters: Filters,
     hasQuery: Boolean,
     firstChip: FocusRequester,
-    onFirstChipShown: (Boolean) -> Unit,
     onOpen: (FilterPicker) -> Unit,
     onChange: (Filters) -> Unit,
 ) {
@@ -67,13 +65,15 @@ fun FilterBar(
         add(Triple(FilterPicker.Year, "Year", yearLabel(filters.yearMin, filters.yearMax)))
         add(Triple(FilterPicker.Ratings, "Ratings", ratingsLabel(filters)))
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
-        items(chips, key = { it.first.name }) { (picker, name, value) ->
-            // Whether [firstChip] can take focus: only while this item exists.
-            if (picker == FilterPicker.Type) DisposableEffect(Unit) {
-                onFirstChipShown(true)
-                onDispose { onFirstChipShown(false) }
-            }
+    // Every chip is composed (a plain scrolling row, not a lazy one): the
+    // search box's Down target [firstChip] is always attached, even when the
+    // row has been scrolled to the right.
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        chips.forEach { (picker, name, value) ->
             EmberButton(
                 if (value == null) name else "$name: $value",
                 onClick = { onOpen(picker) },
@@ -81,11 +81,9 @@ fun FilterBar(
                 kind = if (value != null && picker != FilterPicker.Sort) ButtonKind.Primary else ButtonKind.Secondary,
             )
         }
-        item(key = "4k") {
-            EmberButton(if (filters.fourK) "4K ✓" else "4K", onClick = { onChange(filters.copy(fourK = !filters.fourK)) },
-                kind = if (filters.fourK) ButtonKind.Primary else ButtonKind.Secondary)
-        }
-        if (filters.count > 0) item(key = "reset") {
+        EmberButton(if (filters.fourK) "4K ✓" else "4K", onClick = { onChange(filters.copy(fourK = !filters.fourK)) },
+            kind = if (filters.fourK) ButtonKind.Primary else ButtonKind.Secondary)
+        if (filters.count > 0) {
             EmberButton("Reset", onClick = { onChange(Filters(sort = filters.sort)) })
         }
     }
@@ -183,7 +181,8 @@ fun FilterPickerDialog(
             )
         }
         FilterPicker.Year -> {
-            val y = Year.now().value
+            // java.time is API 26+; boxes include Android 5.1 (API 21/25).
+            val y = Calendar.getInstance().get(Calendar.YEAR)
             val ranges = listOf<Pair<Pair<Int?, Int?>, String>>(
                 (null to null) to "Any year", (y to y) to "$y", (y - 4 to y) to "Last 5 years",
                 (2020 to 2029) to "2020s", (2010 to 2019) to "2010s", (2000 to 2009) to "2000s",
