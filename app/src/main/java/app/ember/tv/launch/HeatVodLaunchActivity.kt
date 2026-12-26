@@ -180,13 +180,17 @@ class HeatVodLaunchActivity : ComponentActivity() {
                     }
                     // A splash that stops saying what it's doing is the hang
                     // seen on the box (2026-11-29: "Iterative Transmission"
-                    // for minutes), and it needs restarting. Only while the
-                    // autopilot can see the line and press BACK for us.
+                    // for minutes), and it needs restarting. With the autopilot
+                    // it can read the line and press BACK; with only Usage
+                    // access, restart the task after it has sat on the splash
+                    // too long (no text is visible from usage events alone).
                     val text = status.splashText
                     if (now == HeatVodReady.Start.Splashing) {
                         val at = System.currentTimeMillis()
                         if (splashStartAt == 0L) splashStartAt = at
-                        val hangMs = if (text == "Iterative Transmission") SPLASH_HANG_FAST_MS else SPLASH_HANG_MS
+                        val hangMs = if (text != null && text.startsWith("Iterative Transmission")) {
+                            SPLASH_HANG_FAST_MS
+                        } else SPLASH_HANG_MS
                         var shouldRestart = false
                         var hangFor = 0L
                         if (text != null) {
@@ -202,33 +206,50 @@ class HeatVodLaunchActivity : ComponentActivity() {
                             shouldRestart = true
                             hangFor = at - splashStartAt
                         }
-                        if (shouldRestart && restarts < MAX_SPLASH_RESTARTS && UltraAutopilot.canAbort()) {
-                            Log.w(TAG, "Heat VOD has sat on \"${text ?: "its splash"}\" for ${hangFor / 1000}s: restarting it")
-                            val stopped = UltraAutopilot.abortHeatVod()
-                            Log.i(TAG, "stopped the stuck splash: $stopped")
-                            if (stopped) {
+                        if (shouldRestart && restarts < MAX_SPLASH_RESTARTS) {
+                            if (UltraAutopilot.canAbort()) {
+                                Log.w(TAG, "Heat VOD has sat on \"${text ?: "its splash"}\" for ${hangFor / 1000}s: restarting it")
+                                val stopped = UltraAutopilot.abortHeatVod()
+                                Log.i(TAG, "stopped the stuck splash: $stopped")
+                                if (stopped) {
+                                    restarts++
+                                    splashText = null
+                                    splashTextAt = 0
+                                    splashStartAt = 0
+                                    handler.postDelayed({
+                                        if (this@HeatVodLaunchActivity.isFinishing ||
+                                            active !== this@HeatVodLaunchActivity
+                                        ) return@postDelayed
+                                        try {
+                                            startActivity(WatchLauncher.heatVodSplash())
+                                            splashAt = System.currentTimeMillis()
+                                            last = null
+                                            Log.i(TAG, "Heat VOD started again")
+                                        } catch (e: Exception) {
+                                            Log.w(TAG, "Couldn't start Heat VOD again", e)
+                                            finish()
+                                        }
+                                    }, RESTART_PAUSE_MS)
+                                } else {
+                                    // Not delivered: don't hammer BACK; wait another
+                                    // hang period before trying once more.
+                                    splashTextAt = at
+                                }
+                            } else if (PlayListenerService.canOpenFromBackground(this@HeatVodLaunchActivity)) {
+                                Log.w(TAG, "Heat VOD has sat on its splash for ${hangFor / 1000}s: restarting it")
                                 restarts++
                                 splashText = null
                                 splashTextAt = 0
                                 splashStartAt = 0
-                                handler.postDelayed({
-                                    if (this@HeatVodLaunchActivity.isFinishing ||
-                                        active !== this@HeatVodLaunchActivity
-                                    ) return@postDelayed
-                                    try {
-                                        startActivity(WatchLauncher.heatVodSplash())
-                                        splashAt = System.currentTimeMillis()
-                                        last = null
-                                        Log.i(TAG, "Heat VOD started again")
-                                    } catch (e: Exception) {
-                                        Log.w(TAG, "Couldn't start Heat VOD again", e)
-                                        finish()
-                                    }
-                                }, RESTART_PAUSE_MS)
-                            } else {
-                                // Not delivered: don't hammer BACK; wait another
-                                // hang period before trying once more.
-                                splashTextAt = at
+                                try {
+                                    startActivity(WatchLauncher.heatVodSplash(clearTask = true))
+                                    splashAt = System.currentTimeMillis()
+                                    last = null
+                                    Log.i(TAG, "Heat VOD started again")
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Couldn't start Heat VOD again", e)
+                                    finish()
+                                }
                             }
                         }
                     } else {
@@ -265,7 +286,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
     private var splashAt = 0L
 
     /** Whether anything on this box can tell where Heat VOD is in its start. */
-    private fun canObserve(): Boolean = HeatVodReady.hasAccess(this) || UltraAutopilot.isEnabled(this)
+    private fun canObserve(): Boolean = HeatVodReady.hasAccess(this) || UltraAutopilot.isRunning()
 
     private var opened = false
 

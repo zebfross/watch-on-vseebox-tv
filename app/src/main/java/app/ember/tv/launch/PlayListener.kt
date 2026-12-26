@@ -155,6 +155,7 @@ class PlayListenerService : Service() {
             return
         }
         Toast.makeText(this, "Opening “$what” in ${target.label}", Toast.LENGTH_LONG).show()
+        Log.i(TAG, "Play on TV: opening “$what” in ${target.label}")
         watch(this, title, target, episode, ultraEpisode, via = "phone",
               servers = p.servers.ifEmpty { listOfNotNull(p.server) },
               // The site only sends a server when they picked one there:
@@ -227,7 +228,7 @@ class PlayListenerService : Service() {
          */
         fun canOpenFromBackground(context: Context): Boolean =
             Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context) ||
-                (BuildConfig.AUTOPILOT && UltraAutopilot.isEnabled(context))
+                (BuildConfig.AUTOPILOT && UltraAutopilot.isRunning())
 
         /**
          * Android's "Display over other apps" screen for Ember. False if this

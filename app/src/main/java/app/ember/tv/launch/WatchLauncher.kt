@@ -113,9 +113,9 @@ object WatchLauncher {
         return true
     }
 
-    internal fun heatVodSplash() = Intent().apply {
+    internal fun heatVodSplash(clearTask: Boolean = false) = Intent().apply {
         component = ComponentName(HEAT_VOD, "com.chuangkevideo.SplashActivity")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or if (clearTask) Intent.FLAG_ACTIVITY_CLEAR_TASK else 0)
     }
 
     /**

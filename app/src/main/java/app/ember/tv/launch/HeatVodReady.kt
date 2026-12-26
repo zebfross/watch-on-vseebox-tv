@@ -70,29 +70,58 @@ object HeatVodReady {
      */
     class Status(val start: Start, val splashText: String?)
 
+    private class Foreground(val pkg: String, val activity: String, val at: Long)
+
     fun statusSince(context: Context, sinceMs: Long): Status {
         val look = UltraAutopilot.heatVodLook(readSplashText = true)
-        val evidence = listOfNotNull(
-            look.activity?.let { it to look.at }?.takeIf { it.second >= sinceMs },
-            if (hasAccess(context)) lastActivityEventSince(context, sinceMs) else null,
-        )
-        return Status(stateOf(evidence.maxByOrNull { it.second }?.first), look.splashText)
+        // The autopilot's look is the window in front now; its class may have
+        // been captured before this launch began (an older splash already up).
+        val lookEvidence =
+            if (look.inFront) look.activity?.let { it to look.at } else null
+        val usage = if (hasAccess(context)) heatVodForeground(context, sinceMs) else null
+        val newest = listOfNotNull(lookEvidence, usage)
+            .maxByOrNull { it.second }
+        return Status(stateOf(newest?.first), look.splashText)
     }
 
     /**
-     * Where Heat VOD is now, before Ember starts its splash. It must be the
-     * window in front *now* (the autopilot's look): a Usage access event from
-     * minutes ago could be an app that has since quit. Usage access fills in
-     * its activity when the autopilot has no window event yet (it reconnected,
-     * or the screen has been still since boot).
+     * Where Heat VOD is now, before Ember starts its splash. The window in
+     * front *now* counts (the autopilot's look, or Usage access's latest
+     * foreground activity across packages): a Heat VOD event from minutes ago
+     * could be an app that has since quit. Usage access fills in when the
+     * autopilot is off or has no window event yet.
      */
     fun stateNow(context: Context): Start {
+        val now = System.currentTimeMillis()
         val look = UltraAutopilot.heatVodLook()
-        if (!look.inFront) return Start.Unknown
-        val usage = if (hasAccess(context)) lastActivityEventSince(context, System.currentTimeMillis() - FRONT_MS) else null
-        val newest = listOfNotNull(look.activity?.let { it to look.at }, usage)
+        val lookEvidence =
+            if (look.inFront) look.activity?.let { it to look.at } else null
+        val usage = if (hasAccess(context)) {
+            lastForegroundSince(context, now - FRONT_MS)
+                ?.takeIf { it.pkg == WatchLauncher.HEAT_VOD }
+                ?.let { it.activity to it.at }
+        } else null
+        val newest = listOfNotNull(lookEvidence, usage)
             .maxByOrNull { it.second } ?: return Start.Unknown
         return stateOf(newest.first)
+    }
+
+    /**
+     * Heat VOD's activity as Usage access saw it since [sinceMs], if it is
+     * still the app in front; or as it currently is, when an earlier screen
+     * (a stuck splash) was already up before [sinceMs].
+     */
+    private fun heatVodForeground(context: Context, sinceMs: Long): Pair<String, Long>? {
+        val since = lastForegroundSince(context, sinceMs)
+        if (since != null) {
+            return if (since.pkg == WatchLauncher.HEAT_VOD) {
+                since.activity to since.at
+            } else null
+        }
+        val current = lastForegroundSince(context, System.currentTimeMillis() - FRONT_MS)
+        return if (current?.pkg == WatchLauncher.HEAT_VOD) {
+            current.activity to current.at
+        } else null
     }
 
     private fun stateOf(activity: String?): Start = when {
@@ -123,24 +152,25 @@ object HeatVodReady {
     }
 
     /**
-     * The last Heat VOD activity to come to the front since [sinceMs], and
-     * when: its splash, a page after it, or null when it hasn't shown anything.
+     * The last activity to come to the front since [sinceMs], whichever app
+     * it was, and when: tells whether Heat VOD is still the app on screen.
      */
-    fun lastActivityEventSince(context: Context, sinceMs: Long): Pair<String, Long>? {
+    private fun lastForegroundSince(context: Context, sinceMs: Long): Foreground? {
         if (Build.VERSION.SDK_INT < 22) return null
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = runCatching {
             usage.queryEvents(sinceMs, System.currentTimeMillis() + 1_000)
         }.getOrNull() ?: return null
         val e = UsageEvents.Event()
-        var last: Pair<String, Long>? = null
+        var last: Foreground? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             // MOVE_TO_FOREGROUND, called ACTIVITY_RESUMED from Android 10.
             @Suppress("DEPRECATION")
-            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND &&
-                e.packageName == WatchLauncher.HEAT_VOD
-            ) last = (e.className ?: "") to e.timeStamp
+            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                val pkg = e.packageName ?: continue
+                last = Foreground(pkg, e.className ?: "", e.timeStamp)
+            }
         }
         return last
     }
