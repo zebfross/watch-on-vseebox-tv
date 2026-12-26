@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -211,6 +212,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
     var picker by remember { mutableStateOf<FilterPicker?>(null) }
     val firstResult = remember { FocusRequester() }
     val firstChip = remember { FocusRequester() }
+    val searchFocus = remember { FocusRequester() }
 
     LaunchedEffect(state.message) {
         state.message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show(); vm.messageShown() }
@@ -220,6 +222,10 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
     // menu) returns to it, not to the search box, whose keyboard is a pain
     // to close with a remote. The first title until one is picked.
     var lastFocused by remember { mutableStateOf(0) }
+    // The For you row keeps its own horizontal scroll, and the card the
+    // remote last landed on: coming back up from the results returns there.
+    val forYouState = rememberLazyListState()
+    var forYouFocused by remember { mutableStateOf(0) }
     // Up and Down go to the title straight above or below. Left to Compose,
     // a row that isn't on screen yet has only its first title laid out, so
     // Down always landed on that one. So: scroll it into view first if
@@ -271,6 +277,23 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         }
         return true
     }
+    fun focusForYou(): Boolean {
+        scope.launch {
+            grid.scrollToItem(0)
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { contentFocus.requestFocus() }.isSuccess) return@launch
+            }
+            // The row kept its horizontal place but the chosen card may have
+            // been recycled while the grid was scrolled down: bring it back.
+            forYouState.scrollToItem(forYouFocused.coerceAtMost(state.forYou.size - 1).coerceAtLeast(0))
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { contentFocus.requestFocus() }.isSuccess) return@launch
+            }
+        }
+        return true
+    }
     fun moveVertically(from: Int, down: Boolean): Boolean {
         val info = grid.layoutInfo
         val here = info.visibleItemsInfo.firstOrNull { it.index == from + headers }
@@ -289,18 +312,7 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             // The top row: up to the "For you" strip when it's there,
             // otherwise to the filters, as before. The strip is a header in
             // this same list, so scroll it into view before focusing.
-            if (showForYou) {
-                scope.launch {
-                    grid.scrollToItem(0)
-                    repeat(10) {
-                        withFrameNanos { }
-                        if (runCatching { contentFocus.requestFocus() }.isSuccess) {
-                            return@launch
-                        }
-                    }
-                }
-                return true
-            }
+            if (showForYou) return focusForYou()
             return false
         }
         val key = state.results[target].key
@@ -326,10 +338,11 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
             placeholder = "Titles or cast, e.g. dune, denzel",
             imeAction = ImeAction.Search,
             modifier = Modifier.fillMaxWidth()
+                .focusRequester(searchFocus)
                 // DOWN goes to the first chip, not whichever is below the middle of the box.
                 .focusProperties { down = firstChip },
         )
-        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, onOpen = { picker = it }, onChange = vm::setFilters)
+        FilterBar(state.filters, hasQuery = state.query.isNotBlank(), firstChip = firstChip, searchFocus = searchFocus, onOpen = { picker = it }, onChange = vm::setFilters)
         Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(124.dp),
@@ -344,20 +357,24 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel("For you", icon = Icons.RATING)
                         LazyRow(
+                            state = forYouState,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(start = 4.dp, end = 4.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             itemsIndexed(state.forYou, key = { _, c -> c.key }) { i, card ->
+                                val selectedForYou = i == forYouFocused.coerceAtMost(state.forYou.size - 1)
                                 TitleCard(
                                     card,
                                     onClick = { onOpen(card) },
                                     modifier = Modifier
                                         .width(96.dp)
+                                        .focusProperties { up = firstChip }
                                         .onPreviewKeyEvent { e ->
                                             e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && focusFirstResult()
                                         }
-                                        .then(if (i == 0) Modifier.focusRequester(contentFocus) else Modifier),
+                                        .then(if (selectedForYou) Modifier.focusRequester(contentFocus) else Modifier)
+                                        .onFocusChanged { if (it.isFocused) forYouFocused = i },
                                 )
                             }
                         }

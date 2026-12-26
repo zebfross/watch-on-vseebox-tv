@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -52,6 +53,7 @@ fun FilterBar(
     filters: Filters,
     hasQuery: Boolean,
     firstChip: FocusRequester,
+    searchFocus: FocusRequester,
     onOpen: (FilterPicker) -> Unit,
     onChange: (Filters) -> Unit,
 ) {
@@ -77,14 +79,18 @@ fun FilterBar(
             EmberButton(
                 if (value == null) name else "$name: $value",
                 onClick = { onOpen(picker) },
-                modifier = if (picker == FilterPicker.Type) Modifier.focusRequester(firstChip) else Modifier,
+                modifier = Modifier
+                    .focusProperties { up = searchFocus }
+                    .then(if (picker == FilterPicker.Type) Modifier.focusRequester(firstChip) else Modifier),
                 kind = if (value != null && picker != FilterPicker.Sort) ButtonKind.Primary else ButtonKind.Secondary,
             )
         }
         EmberButton(if (filters.fourK) "4K ✓" else "4K", onClick = { onChange(filters.copy(fourK = !filters.fourK)) },
+            modifier = Modifier.focusProperties { up = searchFocus },
             kind = if (filters.fourK) ButtonKind.Primary else ButtonKind.Secondary)
         if (filters.count > 0) {
-            EmberButton("Reset", onClick = { onChange(Filters(sort = filters.sort)) })
+            EmberButton("Reset", onClick = { onChange(Filters(sort = filters.sort)) },
+                modifier = Modifier.focusProperties { up = searchFocus })
         }
     }
 }
