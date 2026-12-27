@@ -8,6 +8,7 @@ import android.os.Process
 import android.provider.Settings
 import app.ember.tv.BuildConfig
 import app.ember.tv.launch.AutopilotSetup
+import app.ember.tv.launch.HeatVodReady
 import app.ember.tv.launch.PlayListenerService
 import app.ember.tv.launch.UltraAutopilot
 import kotlinx.serialization.json.JsonObject
@@ -97,6 +98,7 @@ object Diagnostics {
                 // "cleaner") can be what turns ours off.
                 put("enabled_services", services)
                 put("display_over_apps", runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false))
+                put("usage_access", runCatching { HeatVodReady.hasAccess(context) }.getOrDefault(false))
                 put("can_open_from_background", runCatching { PlayListenerService.canOpenFromBackground(context) }.getOrDefault(false))
                 // When it last came on and last went off (0: never, since this
                 // was added): tells "never turned on" from "turned off again".

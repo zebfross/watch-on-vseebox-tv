@@ -37,6 +37,14 @@ object HeatVodReady {
 
     /** How old a Usage access event may be to name the screen Heat VOD has in front. */
     private const val FRONT_MS = 60_000L
+    /**
+     * Heat VOD can be left open on its home screen for hours, with no
+     * foreground event since it opened. Looking wider (cached) tells us it is
+     * still the app in front instead of calling it Unknown.
+     */
+    private const val WIDE_MS = 24 * 60 * 60_000L
+    private var wideAt = 0L
+    private var wide: Foreground? = null
 
     /** Heat VOD's activities, as its manifest declares them (7.0.2). */
     private val READY = setOf(
@@ -97,7 +105,7 @@ object HeatVodReady {
         val lookEvidence =
             if (look.inFront) look.activity?.let { it to look.at } else null
         val usage = if (hasAccess(context)) {
-            lastForegroundSince(context, now - FRONT_MS)
+            (lastForegroundSince(context, now - FRONT_MS) ?: lastForegroundWide(context))
                 ?.takeIf { it.pkg == WatchLauncher.HEAT_VOD }
                 ?.let { it.activity to it.at }
         } else null
@@ -118,10 +126,20 @@ object HeatVodReady {
                 since.activity to since.at
             } else null
         }
-        val current = lastForegroundSince(context, System.currentTimeMillis() - FRONT_MS)
+        val recent = lastForegroundSince(context, System.currentTimeMillis() - FRONT_MS)
+        val current = recent ?: lastForegroundWide(context)
         return if (current?.pkg == WatchLauncher.HEAT_VOD) {
             current.activity to current.at
         } else null
+    }
+
+    /** The latest foreground activity across a wide window, cached for a moment. */
+    private fun lastForegroundWide(context: Context): Foreground? {
+        val now = System.currentTimeMillis()
+        if (now - wideAt < 2_000L) return wide
+        wide = lastForegroundSince(context, now - WIDE_MS)
+        wideAt = now
+        return wide
     }
 
     private fun stateOf(activity: String?): Start = when {

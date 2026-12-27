@@ -115,6 +115,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
 
     private fun start(state: HeatVodReady.Start, first: android.content.Intent, detail: android.content.Intent, title: String) {
         pending = null
+        Log.i(TAG, "Heat VOD launch: state=$state usage=${HeatVodReady.hasAccess(this)} autopilot=${UltraAutopilot.isRunning()}")
         if (state == HeatVodReady.Start.Ready) {
             splashAt = System.currentTimeMillis()
             Log.i(TAG, "Heat VOD is past its splash: opening the title directly")
@@ -159,6 +160,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
         watchThread = thread
         val work = Handler(thread.looper)
         var last: HeatVodReady.Start? = null
+        var seenHeatVod = state == HeatVodReady.Start.Splashing
         var splashText: String? = null
         var splashTextAt = 0L
         var splashStartAt = 0L
@@ -178,6 +180,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
                         Log.i(TAG, "Heat VOD's start: $now")
                         last = now
                     }
+                    if (now != HeatVodReady.Start.Unknown) seenHeatVod = true
                     // A splash that stops saying what it's doing is the hang
                     // seen on the box (2026-11-29: "Iterative Transmission"
                     // for minutes), and it needs restarting. With the autopilot
@@ -261,6 +264,15 @@ class HeatVodLaunchActivity : ComponentActivity() {
                         now == HeatVodReady.Start.Ready -> {
                             Log.i(TAG, "Heat VOD is past its splash: opening the title")
                             handler.postDelayed({ open(first, detail, title) }, READY_DELAY_MS)
+                        }
+                        // The observer never saw Heat VOD at all: it may already
+                        // be sitting on its home screen (open for a long time),
+                        // or Usage access is not reporting on this box. Don't
+                        // wait the full deadline: try the title after the same
+                        // splash wait the no-observer path uses.
+                        !seenHeatVod && System.currentTimeMillis() - splashAt >= WatchLauncher.SPLASH_WAIT_MS -> {
+                            Log.w(TAG, "Heat VOD never showed up to the observer: opening the title after its splash wait")
+                            open(first, detail, title)
                         }
                         System.currentTimeMillis() >= deadline -> {
                             Log.w(TAG, "Heat VOD is taking a long time to start ($now): not opening the title")
