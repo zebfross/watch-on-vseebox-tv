@@ -91,8 +91,6 @@ data class SearchState(
     val lists: List<WatchList> = emptyList(),
     /** The homepage strip: Continue first, then Trending, then New (server/home.gleam). */
     val forYou: List<Card> = emptyList(),
-    /** No search or filter yet: the strip belongs to the start state. */
-    val home: Boolean = true,
     val message: String? = null,
 )
 
@@ -148,14 +146,14 @@ class SearchViewModel(private val api: Api, initial: Filters = Filters()) : View
 
     fun setQuery(q: String) {
         touched = true
-        _state.update { it.copy(query = q, home = false) }
+        _state.update { it.copy(query = q) }
         run(q, immediate = false)
     }
 
     /** New filters: search again at once (the pickers apply each change as it's made). */
     fun setFilters(f: Filters) {
         touched = true
-        _state.update { it.copy(filters = f, home = false) }
+        _state.update { it.copy(filters = f) }
         run(_state.value.query, immediate = true)
     }
 
@@ -246,7 +244,9 @@ fun SearchScreen(vm: SearchViewModel, contentFocus: FocusRequester, onOpen: (Car
         }
     }
     val requesters = remember { HashMap<String, FocusRequester>() }
-    val showForYou = state.home && state.forYou.isNotEmpty()
+    // Browsing Home (no text search): filters narrow the results below, but
+    // the personal strip stays on screen. Typing a search hides it.
+    val showForYou = state.query.isBlank() && state.forYou.isNotEmpty()
     // Full-width items before the results (the For you strip, then the
     // results label), so the grid's own indices are offset by them.
     val headers = if (showForYou) 2 else 1
