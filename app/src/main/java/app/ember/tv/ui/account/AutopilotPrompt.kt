@@ -35,13 +35,30 @@ import app.ember.tv.ui.theme.EmberType
  * "Let Ember press the buttons for you": the autopilot (website build only)
  * switches Heat Live to a channel and starts VOD Ultra titles. Asked once
  * signed in (MainActivity), at most once a day, until it's on; Not now means
- * never again (Settings still has it).
+ * never again (Settings still has it). Once it has been on, it is also asked
+ * for when it turns off (Android does that on every app update), even when
+ * nobody is signed in on the TV.
  */
 object AutopilotPrompt {
     private const val PREFS = "autopilot_prompt"
     private const val KEY_LATER = "later_at"
     private const val KEY_DECLINED = "declined"
+    private const val KEY_WAS_ON = "was_on"
     private const val AGAIN_AFTER_MS = 24 * 60 * 60 * 1000L
+
+    /** Remember whether the autopilot was on at any point (checked when the app comes to the front). */
+    fun noteState(context: Context) {
+        if (!BuildConfig.AUTOPILOT || !AutopilotSetup.isOn(context)) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_WAS_ON, true)
+            .putBoolean(KEY_DECLINED, false)
+            .putLong(KEY_LATER, 0L)
+            .apply()
+    }
+
+    /** It was on before (an update or another service turned it off, say). */
+    fun wasOn(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WAS_ON, false)
 
     fun due(context: Context): Boolean {
         if (!BuildConfig.AUTOPILOT || AutopilotSetup.isOn(context)) return false
@@ -152,11 +169,17 @@ fun AutopilotSteps(focus: FocusRequester? = null, onOn: () -> Unit = {}, extraBu
 @Composable
 fun AutopilotDialog(onDone: () -> Unit) {
     val context = LocalContext.current
+    val again = AutopilotPrompt.wasOn(context)
     val focus = remember { FocusRequester() }
-    EmberDialog("Let the app press the buttons for you", onDismiss = { AutopilotPrompt.later(context); onDone() }) {
+    EmberDialog(if (again) "Turn the autopilot back on?" else "Let the app press the buttons for you", onDismiss = { AutopilotPrompt.later(context); onDone() }) {
         Text(
-            "With the autopilot on, picking a live channel switches Heat Live to it, and VOD Ultra titles start playing, " +
-                "as if you pressed the buttons. Android asks you to turn it on yourself, once.",
+            if (again) {
+                "Android turns the autopilot off when the app updates. Turn it back on so picking a live channel " +
+                    "still switches Heat Live to it and VOD Ultra titles still start playing, as if you pressed the buttons."
+            } else {
+                "With the autopilot on, picking a live channel switches Heat Live to it, and VOD Ultra titles start playing, " +
+                    "as if you pressed the buttons. Android asks you to turn it on yourself, once."
+            },
             style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
         )
         AutopilotSteps(focus, onOn = onDone) {

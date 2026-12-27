@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         PlayListenerService.emberInFront = true
+        AutopilotPrompt.noteState(this)
     }
 
     override fun onPause() {
@@ -131,11 +132,13 @@ private fun Main(app: EmberApp) {
     val ctx = LocalContext.current
     // The website build's autopilot: asked once signed in (not on a first
     // look around), then on later starts once a day until it's on or
-    // declined. Turning it on covers Play on TV too, so that ask waits.
+    // declined. Once it has been on, also ask for it when it's off (an app
+    // update turns it off), even when nobody is signed in on the TV.
+    // Turning it on covers Play on TV too, so that ask waits.
     var askAutopilot by remember { mutableStateOf(false) }
     LaunchedEffect(signedIn) {
         if (signedIn) signingIn = false
-        if (signedIn && AutopilotPrompt.due(ctx)) askAutopilot = true
+        if ((signedIn || AutopilotPrompt.wasOn(ctx)) && AutopilotPrompt.due(ctx)) askAutopilot = true
         else if (signedIn && PlayOnTvPrompt.due(ctx, justSignedIn = !firstRun)) askPlayOnTv = true
         if (firstRun) { firstRun = false; return@LaunchedEffect }
         search.reload()

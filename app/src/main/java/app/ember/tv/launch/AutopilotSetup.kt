@@ -86,17 +86,22 @@ object AutopilotSetup {
      */
     fun restricted(context: Context): Boolean? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val fromSource = {
+            val source = context.packageManager.getInstallSourceInfo(context.packageName).packageSource
+            source == SOURCE_DOWNLOADED_FILE || source == SOURCE_LOCAL_FILE
+        }
         return runCatching {
             val ops = context.getSystemService(AppOpsManager::class.java)
             when (ops.unsafeCheckOpNoThrow(OP_RESTRICTED, Process.myUid(), context.packageName)) {
                 AppOpsManager.MODE_ALLOWED -> false
-                AppOpsManager.MODE_DEFAULT -> {
-                    val source = context.packageManager.getInstallSourceInfo(context.packageName).packageSource
-                    source == SOURCE_DOWNLOADED_FILE || source == SOURCE_LOCAL_FILE
-                }
+                AppOpsManager.MODE_DEFAULT -> fromSource()
                 else -> true
             }
-        }.getOrNull()
+        }.getOrElse {
+            // Some boxes throw on the hidden op; the install source still tells
+            // a downloaded/local file (restricted) from an Installer or store install.
+            runCatching { fromSource() }.getOrNull()
+        }
     }
 
     /**
