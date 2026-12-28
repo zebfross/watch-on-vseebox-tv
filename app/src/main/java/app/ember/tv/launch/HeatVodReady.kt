@@ -46,17 +46,17 @@ object HeatVodReady {
     private var wideAt = 0L
     private var wide: Foreground? = null
 
-    /** Heat VOD's activities, as its manifest declares them (7.0.2). */
+    /** Heat VOD's activities, as its manifest declares them (7.0.2-7.0.5). */
     private val READY = setOf(
-        PKG + "MainActivity",
-        PKG + "VodActivity",
-        PKG + "DetailActivity",
-        PKG + "PlayActivity",
-        PKG + "FavHistoryActivity",
-        PKG + "VodSearchActivity",
-        PKG + "LoginActivity",
-        PKG + "PreferencesActivity",
-        PKG + "TextAppearanceActivity",
+        "MainActivity",
+        "VodActivity",
+        "DetailActivity",
+        "PlayActivity",
+        "FavHistoryActivity",
+        "VodSearchActivity",
+        "LoginActivity",
+        "PreferencesActivity",
+        "TextAppearanceActivity",
     )
 
     /** Where Heat VOD is in its start. */
@@ -122,8 +122,15 @@ object HeatVodReady {
     private fun heatVodForeground(context: Context, sinceMs: Long): Pair<String, Long>? {
         val since = lastForegroundSince(context, sinceMs)
         if (since != null) {
-            return if (since.pkg == WatchLauncher.HEAT_VOD) {
-                since.activity to since.at
+            // Our own invisible launch activity can log a resume after Heat VOD's
+            // splash starts; ignore it and look at the latest other app instead.
+            val heat = if (since.pkg == context.packageName) {
+                lastForegroundSince(context, sinceMs, ignorePackage = context.packageName)
+            } else {
+                since
+            }
+            return if (heat?.pkg == WatchLauncher.HEAT_VOD) {
+                heat.activity to heat.at
             } else null
         }
         val recent = lastForegroundSince(context, System.currentTimeMillis() - FRONT_MS)
@@ -142,13 +149,17 @@ object HeatVodReady {
         return wide
     }
 
-    private fun stateOf(activity: String?): Start = when {
-        activity == null -> Start.Unknown
-        activity.endsWith(".SplashActivity") -> Start.Splashing
-        activity in READY -> Start.Ready
-        // A dialog over it (Heat VOD's update prompt), a view, a class we
-        // don't know: not evidence that it has started.
-        else -> Start.Unknown
+    private fun stateOf(activity: String?): Start {
+        // Usage events name the activity fqcn, but some Android builds write it
+        // as "pkg/.Activity" or just ".Activity"; match the simple class name.
+        val name = activity?.substringAfterLast('/')?.substringAfterLast('.').orEmpty()
+        return when {
+            name == "SplashActivity" -> Start.Splashing
+            name in READY -> Start.Ready
+            // A dialog over it (Heat VOD's update prompt), a view, a class we
+            // don't know: not evidence that it has started.
+            else -> Start.Unknown
+        }
     }
 
     /** Whether Ember may read which app is on screen (Usage access). */
@@ -173,7 +184,11 @@ object HeatVodReady {
      * The last activity to come to the front since [sinceMs], whichever app
      * it was, and when: tells whether Heat VOD is still the app on screen.
      */
-    private fun lastForegroundSince(context: Context, sinceMs: Long): Foreground? {
+    private fun lastForegroundSince(
+        context: Context,
+        sinceMs: Long,
+        ignorePackage: String? = null,
+    ): Foreground? {
         if (Build.VERSION.SDK_INT < 22) return null
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = runCatching {
@@ -187,6 +202,7 @@ object HeatVodReady {
             @Suppress("DEPRECATION")
             if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
                 val pkg = e.packageName ?: continue
+                if (pkg == ignorePackage) continue
                 last = Foreground(pkg, e.className ?: "", e.timeStamp)
             }
         }

@@ -135,16 +135,18 @@ class HeatVodLaunchActivity : ComponentActivity() {
                 return
             }
         }
-        // From here the title opens only on evidence that the splash is over
-        // ([HeatVodReady]). A timer never opens it: Heat VOD's splash finishes
-        // by starting its home screen, which lands on top of a title opened
-        // early — the movie then disappears into its menu.
+        // From here the title opens once [HeatVodReady] sees that the splash is
+        // over. If nothing can see it (or it never reports Heat VOD at all),
+        // fall back to a conservative fixed wait: Heat VOD's splash finishes by
+        // starting its home screen, which lands on top of a title opened early
+        // — the movie then disappears into its menu.
         splashAt = System.currentTimeMillis()
         if (!canObserve()) {
             // Neither the autopilot nor Usage access: nothing can tell us when
             // the splash ends, so this is the old best-effort fixed wait.
-            Log.w(TAG, "Can't watch Heat VOD start: opening the title after ${WatchLauncher.SPLASH_WAIT_MS} ms")
-            handler.postDelayed({ open(first, detail, title) }, WatchLauncher.SPLASH_WAIT_MS)
+            val wait = blindWaitMs()
+            Log.w(TAG, "Can't watch Heat VOD start: opening the title after $wait ms")
+            handler.postDelayed({ open(first, detail, title) }, wait)
             return
         }
         // With "Display over other apps" (or the autopilot) Android lets us
@@ -159,6 +161,7 @@ class HeatVodLaunchActivity : ComponentActivity() {
         val thread = android.os.HandlerThread("heat-vod-start").apply { start() }
         watchThread = thread
         val work = Handler(thread.looper)
+        val blindWait = blindWaitMs()
         var last: HeatVodReady.Start? = null
         var seenHeatVod = state == HeatVodReady.Start.Splashing
         var splashText: String? = null
@@ -267,11 +270,13 @@ class HeatVodLaunchActivity : ComponentActivity() {
                         }
                         // The observer never saw Heat VOD at all: it may already
                         // be sitting on its home screen (open for a long time),
-                        // or Usage access is not reporting on this box. Don't
-                        // wait the full deadline: try the title after the same
-                        // splash wait the no-observer path uses.
-                        !seenHeatVod && System.currentTimeMillis() - splashAt >= WatchLauncher.SPLASH_WAIT_MS -> {
-                            Log.w(TAG, "Heat VOD never showed up to the observer: opening the title after its splash wait")
+                        // or Usage access is not reporting on this box. Wait
+                        // past a slow splash (measured 6 s on Heat VOD 7.0.5,
+                        // reports show it still Splashing at 8+ s) rather than
+                        // opening the title into the splash to be covered by
+                        // its home screen.
+                        !seenHeatVod && System.currentTimeMillis() - splashAt >= blindWait -> {
+                            Log.w(TAG, "Heat VOD never showed up to the observer: opening the title after $blindWait ms")
                             open(first, detail, title)
                         }
                         System.currentTimeMillis() >= deadline -> {
@@ -299,6 +304,16 @@ class HeatVodLaunchActivity : ComponentActivity() {
 
     /** Whether anything on this box can tell where Heat VOD is in its start. */
     private fun canObserve(): Boolean = HeatVodReady.hasAccess(this) || UltraAutopilot.isRunning()
+
+    /**
+     * When no observer reports Heat VOD's splash, how long to wait before
+     * opening the title anyway. With "Display over other apps" Android lets us
+     * open it at any time, so wait past a slow cold start; without it, stay
+     * inside the ~10 s window for starting from the background.
+     */
+    private fun blindWaitMs(): Long =
+        if (PlayListenerService.canOpenFromBackground(this)) BLIND_WAIT_MS
+        else WatchLauncher.SPLASH_WAIT_MS
 
     private var opened = false
 
@@ -370,6 +385,14 @@ class HeatVodLaunchActivity : ComponentActivity() {
         const val EXTRA_AUDIO = "audio"
         /** After Heat VOD's splash is over: let its home screen settle. */
         private const val READY_DELAY_MS = 400L
+        /**
+         * When nothing reports Heat VOD's splash ending (and Android lets us
+         * open a title late): long enough for a slow start. Heat VOD 7.0.5
+         * took 6 s on the test emulator, and reports have shown its splash
+         * still up after 8 s; opening at 4.5 s let its home screen cover the
+         * title (report #30, 2026-12-27).
+         */
+        private const val BLIND_WAIT_MS = 15_000L
         /** How often we look at where Heat VOD is. */
         private const val POLL_MS = 250L
         /**
