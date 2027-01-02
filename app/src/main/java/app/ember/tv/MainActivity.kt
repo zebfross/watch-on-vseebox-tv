@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -133,9 +134,11 @@ private fun Main(app: EmberApp) {
     // The website build's autopilot: asked once signed in (not on a first
     // look around), then on later starts once a day until it's on or
     // declined. Once it has been on, also ask for it when it's off (an app
-    // update turns it off), even when nobody is signed in on the TV.
+    // update or a box restart turns it off), even when nobody is signed in
+    // on the TV, and again when Ember comes back to the front.
     // Turning it on covers Play on TV too, so that ask waits.
     var askAutopilot by remember { mutableStateOf(false) }
+    var resumeTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(signedIn) {
         if (signedIn) signingIn = false
         if ((signedIn || AutopilotPrompt.wasOn(ctx)) && AutopilotPrompt.due(ctx)) askAutopilot = true
@@ -225,10 +228,18 @@ private fun Main(app: EmberApp) {
                 updateScope.launch { Updater.checkIfDue(app.api) }
                 // Usage counts: an "open", at most hourly (data/Telemetry.kt).
                 Telemetry.opened(app)
+                resumeTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // Coming back to Ember: the autopilot may have been turned off while it
+    // was in the background (a restart, an update, another service).
+    LaunchedEffect(resumeTick) {
+        if (resumeTick == 0) return@LaunchedEffect
+        AutopilotPrompt.noteState(ctx)
+        if ((signedIn || AutopilotPrompt.wasOn(ctx)) && AutopilotPrompt.due(ctx)) askAutopilot = true
     }
     UpdatePrompt()
 

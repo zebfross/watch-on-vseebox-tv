@@ -36,8 +36,10 @@ import app.ember.tv.ui.theme.EmberType
  * switches Heat Live to a channel and starts VOD Ultra titles. Asked once
  * signed in (MainActivity), at most once a day, until it's on; Not now means
  * never again (Settings still has it). Once it has been on, it is also asked
- * for when it turns off (Android does that on every app update), even when
- * nobody is signed in on the TV.
+ * for when it turns off (Android does that on app updates, and some boxes do
+ * it on every restart), even when nobody is signed in on the TV. On that
+ * re-enable prompt Not now asks again tomorrow instead of declining for good,
+ * because the box can turn it off again at any time.
  */
 object AutopilotPrompt {
     private const val PREFS = "autopilot_prompt"
@@ -174,8 +176,9 @@ fun AutopilotDialog(onDone: () -> Unit) {
     EmberDialog(if (again) "Turn the autopilot back on?" else "Let the app press the buttons for you", onDismiss = { AutopilotPrompt.later(context); onDone() }) {
         Text(
             if (again) {
-                "Android turns the autopilot off when the app updates. Turn it back on so picking a live channel " +
-                    "still switches Heat Live to it and VOD Ultra titles still start playing, as if you pressed the buttons."
+                "Android turns the autopilot off when the app updates, and some boxes turn it off when they restart. " +
+                    "Turn it back on so picking a live channel still switches Heat Live to it and VOD Ultra titles " +
+                    "still start playing, as if you pressed the buttons."
             } else {
                 "With the autopilot on, picking a live channel switches Heat Live to it, and VOD Ultra titles start playing, " +
                     "as if you pressed the buttons. Android asks you to turn it on yourself, once."
@@ -183,7 +186,12 @@ fun AutopilotDialog(onDone: () -> Unit) {
             style = EmberType.bodyMd, color = Ember.onSurfaceVariant,
         )
         AutopilotSteps(focus, onOn = onDone) {
-            EmberButton("Not now", { AutopilotPrompt.decline(context); onDone() }, kind = ButtonKind.Secondary)
+            EmberButton("Not now", {
+                // After it has been on, Not now means later: the box may turn it
+                // off again on the next restart or update.
+                if (again) AutopilotPrompt.later(context) else AutopilotPrompt.decline(context)
+                onDone()
+            }, kind = ButtonKind.Secondary)
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
